@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
+import { AdminTabs } from '../components/AdminTabs';
 import { ErrorNotice, Field, Spinner } from '../components/ui';
 import { api } from '../lib/api';
 import { isValidEmail } from '../lib/validate';
@@ -19,6 +20,7 @@ export function AdminPage() {
           <p className="muted">Şubeleri, transfer merkezlerini ve şube çalışanlarını buradan tanımlayın.</p>
         </div>
       </div>
+      <AdminTabs />
 
       {branches.isPending ? (
         <Spinner />

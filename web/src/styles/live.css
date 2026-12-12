@@ -1,0 +1,445 @@
+/* ------------------------------------------------------------------ Canlı konum, rota ve yönetici haritası
+   Yalnızca tema değişkenlerini kullanır; aydınlık/karanlık geçişte yalnızca renkler değişir. */
+
+.live__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.live__head > div {
+  min-width: 0;
+}
+
+.live__facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin: 0;
+}
+
+.live__facts dt {
+  font-size: var(--step--1);
+  color: var(--ink-faint);
+}
+
+.live__facts dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.live__note {
+  font-size: var(--step--1);
+}
+
+/* --- Harita */
+.map-frame {
+  position: relative;
+  width: 100%;
+}
+
+.map-frame > .live-map {
+  height: 100%;
+}
+
+body:not(.leaflet-dragging) .live-map--expandable.leaflet-grab {
+  cursor: zoom-in;
+}
+
+.map-expand {
+  position: absolute;
+  z-index: 5; /* Leaflet katmanlarının (isolation) üstünde */
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--step--1);
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px -3px rgba(0, 0, 0, 0.4);
+}
+
+.map-expand:hover {
+  background: var(--route-wash);
+}
+
+.map-expand:focus-visible,
+.map-dialog__close:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.map-expand > span:first-child,
+.map-dialog__close > span:first-child {
+  display: inline-flex;
+}
+
+/* --- Büyük harita penceresi */
+.map-dialog {
+  width: min(1240px, calc(100vw - 32px));
+  height: min(860px, calc(100dvh - 32px));
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+}
+
+.map-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: map-dialog-in 160ms ease-out;
+}
+
+.map-dialog::backdrop {
+  background: rgba(10, 14, 22, 0.62);
+  backdrop-filter: blur(3px);
+}
+
+@keyframes map-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+
+.map-dialog__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.map-dialog__head h2 {
+  font-size: var(--step-1);
+}
+
+.map-dialog__head p {
+  margin: 2px 0 0;
+  font-size: var(--step--1);
+}
+
+.map-dialog__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.map-dialog__close:hover {
+  background: var(--route-wash);
+}
+
+.map-dialog__body {
+  flex: 1;
+  min-height: 0;
+  padding: 12px;
+}
+
+.map-dialog__body .map-frame {
+  height: 100%;
+}
+
+/* Pencere açıkken arka plan sayfası kaymasın; kaydırma çubuğu kaybolunca düzen oynamasın. */
+html:has(dialog.map-dialog[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
+@media (max-width: 640px) {
+  .map-dialog {
+    width: 100vw;
+    height: 100dvh;
+    border-radius: 0;
+  }
+
+  .map-dialog__head p {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-dialog[open] {
+    animation: none;
+  }
+}
+
+.live-map {
+  position: relative;
+  isolation: isolate; /* Leaflet katmanları üst çubuğun önüne çıkmasın */
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--route-wash);
+  overflow: hidden;
+  font-family: inherit;
+}
+
+[data-theme='dark'] .live-map .leaflet-tile-pane {
+  filter: invert(1) hue-rotate(180deg) brightness(0.88) contrast(0.92) saturate(0.75);
+}
+
+.live-map .leaflet-container {
+  font-family: inherit;
+}
+
+.live-map .leaflet-bar a,
+.live-map .leaflet-bar a:hover {
+  background: var(--surface);
+  color: var(--ink);
+  border-bottom-color: var(--line);
+}
+
+.live-map .leaflet-bar {
+  border: 1px solid var(--line-strong);
+  box-shadow: none;
+}
+
+.live-map .leaflet-control-attribution {
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.live-map .leaflet-control-attribution a {
+  color: var(--ink-soft);
+}
+
+.map-route {
+  stroke: var(--route);
+}
+
+/* Gerçek yol: dolu çizgi ve altında harita üstünde okunmayı sağlayan kenar çizgisi */
+.map-route--road {
+  stroke: var(--route);
+}
+
+.map-route-casing {
+  stroke: var(--surface);
+}
+
+/* --- İşaretler */
+.map-marker {
+  background: transparent;
+  border: 0;
+}
+
+.map-marker > span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  font-weight: 700;
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: 0 2px 8px -2px rgba(0, 0, 0, 0.55);
+}
+
+.map-marker--courier > span {
+  background: var(--route);
+  color: #ffffff;
+  border: 3px solid var(--surface);
+}
+
+.map-marker--stop > span {
+  background: var(--surface);
+  color: var(--ink);
+  border: 2px solid var(--route);
+}
+
+.map-marker--destination > span {
+  background: var(--signal);
+  color: #14181f;
+  border: 2px solid var(--surface);
+}
+
+.map-marker--depot > span {
+  background: var(--ink);
+  color: var(--surface);
+  border: 2px solid var(--surface);
+}
+
+.map-marker.is-stale > span {
+  opacity: 0.55;
+  filter: grayscale(0.8);
+}
+
+/* Kurye işareti yeni konumuna kayar; yakınlaştırma animasyonu sırasında kayma kapalıdır. */
+.map-marker--courier.is-gliding {
+  transition: transform 2.8s linear;
+}
+
+.leaflet-zoom-anim .map-marker--courier.is-gliding {
+  transition: none;
+}
+
+/* --- Rota listesi */
+.route-list,
+.stop-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.route-list li {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.stop-list li {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.route-list__n {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--route);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.route-list__km {
+  font-size: var(--step--1);
+  white-space: nowrap;
+}
+
+.seq-chip {
+  display: inline-block;
+  margin-right: 10px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--route-wash);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+/* --- Yönetim alt menüsü ve filtreler */
+.subnav {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 28px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+
+.subnav a {
+  padding: 10px 14px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-soft);
+  text-decoration: none;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.subnav a:hover {
+  color: var(--ink);
+}
+
+.subnav a[aria-current='page'] {
+  color: var(--ink);
+  border-bottom-color: var(--route);
+}
+
+.filters {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.filters .field {
+  min-width: 180px;
+}
+
+.two-col--map {
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  margin-top: 0;
+}
+
+.courier-card h3 {
+  font-size: var(--step-1);
+}
+
+.notification-body {
+  margin: 8px 0 0;
+  white-space: pre-line;
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+  max-width: 62ch;
+}
+
+details > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+@media (max-width: 860px) {
+  .live__facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .two-col--map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-marker--courier.is-gliding {
+    transition: none;
+  }
+}
+
+.live-map.leaflet-container {
+  background: var(--route-wash);
+}
+
+.live__facts dd.mono {
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .live__facts dd.mono {
+    font-size: var(--step--1);
+  }
+}

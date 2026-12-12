@@ -41,7 +41,9 @@ Ardından http://localhost:3000 adresinden hesap oluşturup gönderi açabilirsi
 | http://localhost:3000 | Web arayüzü |
 | http://localhost:8000/api/... | Kong API Gateway: tüm API istekleri |
 | http://localhost:3000/takip | Herkese açık gönderi takibi (giriş gerektirmez) |
-| http://localhost:8000/docs/identity, `/docs/billing`, `/docs/shipment`, `/docs/dispatch`, `/docs/tracking` | Servislerin Swagger belgeleri |
+| http://localhost:3000/izle/<belirteç> | Alıcının SMS ile aldığı canlı kurye haritası (yalnızca dağıtımdayken) |
+| http://localhost:3000/yonetim/harita, `/yonetim/bildirimler` | Yönetici: canlı kurye haritası ve bildirim kayıtları |
+| http://localhost:8000/docs/identity, `/docs/billing`, `/docs/shipment`, `/docs/dispatch`, `/docs/tracking`, `/docs/notification`, `/docs/live-location` | Servislerin Swagger belgeleri |
 | http://localhost:8025 | Mailpit: sistemin gönderdiği e-postalar |
 | http://localhost:8080 | Kafka UI: konular ve olaylar |
 
@@ -104,9 +106,13 @@ serviste saklanmaz veya günlüğe yazılmaz. Yanıt gecikirse sayfa kapatılsa 
 │   ├── shipment-service/
 │   ├── billing-service/
 │   ├── dispatch-service/   # Şube ve Kurye
-│   └── tracking-service/
+│   ├── tracking-service/
+│   ├── notification-service/
+│   ├── live-location-service/
+│   └── route-service/      # Python (FastAPI, OR-Tools)
 ├── simulators/
-│   └── payment-provider-mock/   # Sanal ödeme sağlayıcısı
+│   ├── payment-provider-mock/       # Sanal ödeme sağlayıcısı
+│   └── courier-location-simulator/  # Dağıtımdaki kuryeleri hareket ettirir
 ├── web/                # React arayüzü (nginx ile sunulur)
 ├── scripts/            # Kurulum ve duman testi betikleri
 └── secrets/            # Üretilen JWT anahtarları (Git'e gönderilmez)
@@ -121,7 +127,9 @@ serviste saklanmaz veya günlüğe yazılmaz. Yanıt gecikirse sayfa kapatılsa 
 | Fiyat ve Ödeme (`billing-service`) | Hazır | Desi ve bölgeye göre sürümlü tarife, 15 dk geçerli teklif, `Idempotency-Key` ile tekrarlanabilir ödeme, 3 deneme hakkı, iptalde otomatik iade |
 | Şube ve Kurye (`dispatch-service`) | Hazır | Şube ve merkez tanımı, tartım ve ölçümle kabul, transfer, kapasiteli kurye ataması, adreste ve şubede teslim (kimlik kontrolü), 2 deneme hakkı, 3 gün şubede bekleme sonrası otomatik iade |
 | Takip (`tracking-service`) | Hazır | Olaylardan MongoDB okuma modeli, herkese açık ve adları maskeli sorgu, Redis önbelleği (çökse de sorgu çalışır), iyimser sürüm denetimi |
-| Bildirim, Canlı Konum, Rota | Sırada | |
+| Bildirim (`notification-service`) | Hazır | Olaylardan e-posta (Mailpit) ve SMS (simülasyon) bildirimi, tüm kayıtlar veritabanında, `(olay, tür, hedef, kanal)` benzersizliğiyle mükerrer bildirim yok, gönderim ayrı döngüde üstel bekleyişle yeniden denenir, e-posta sunucusu kapalıyken Kafka tüketimi sürer |
+| Canlı Konum (`live-location-service`) | Hazır | Yalnızca Redis: son konum (10 dk), süreli ve imzadan türetilmiş takip bağlantısı (12 sa), WebSocket yayını (`/api/live/ws`, kimlik ilk iletide), 60 sn konum gelmezse "son görülme" |
+| Rota (`route-service`, Python) | Hazır | FastAPI ve OR-Tools; depo çıkışlı ve dönüşlü, araç kapasiteli tek araç rotası; servis kapalıyken liste atama sırasıyla gösterilir (UC-04) |
 
 ### Gönderi ve ödeme sagası
 
@@ -144,6 +152,20 @@ Teslim edilemedi         ─► DeliveryFailed ─► 2. denemeden sonra, ret ve
 ```
 
 Gönderi servisi bu olaylarla durumunu, takip servisi de herkese açık zaman çizelgesini günceller.
+
+### Bildirim, rota ve canlı konum
+
+```
+Kurye "Rotayı hesapla" der ─► Şube ve Kurye ─► Rota servisi (POST /optimize, 4 sn zaman aşımı, devre kesici)
+Kurye dağıtıma çıkar       ─► ShipmentOutForDelivery (hedef koordinatı, rota sırası)
+                              ├─► Canlı Konum: süreli bağlantı üretir ─► LiveTrackingLinkCreated ─► Bildirim: alıcıya SMS
+                              ├─► Bildirim: göndericiye e-posta, alıcıya SMS
+                              └─► Simülatör: kuryeyi rota sırasıyla ilerletir ─► CourierLocationUpdated (3 sn) ─► Canlı Konum ─► WebSocket
+Teslim / teslim edilemedi  ─► Canlı Konum bağlantıyı kapatır (410), Bildirim gönderici ve alıcıyı bilgilendirir
+```
+
+Kurye simülatörünü hızlandırmak için `.env` dosyasına `SIM_SPEED_FACTOR=20` gibi bir değer yazıp
+`docker compose up -d courier-location-simulator` çalıştırılabilir.
 
 ## Ortak platform paketi
 
@@ -180,3 +202,14 @@ Sistem Docker'da çalışırken arayüz değişikliklerini anında görmek için
 npm install
 npm run dev -w @kargo/web   # http://localhost:5173, /api istekleri localhost:8000'e iletilir
 ```
+
+## Geliştirme kolaylıkları
+
+- **Hızlı giriş butonları:** Giriş ekranının altındaki "Hızlı giriş" paneli demo hesaplarıyla tek tıkla oturum açar.
+  Yalnızca geliştirme içindir. Nihai sürümde `.env` dosyasına `DEV_QUICK_LOGIN=false` yazıp
+  `docker compose up -d --build web` çalıştırın; paneller ve içindeki demo şifreleri pakete girmez.
+  (Müşteri hesabı için bir kez `node scripts/seed-shipments.mjs` çalıştırılmış olmalıdır.)
+- **Karayolu rotası:** Rota servisi, durakların arasındaki yol çizgisini OSRM sunucusundan alır
+  (varsayılan: herkese açık demo sunucu, internet gerekir). Sunucuya ulaşılamazsa rota düz çizgiyle gösterilir ve
+  mesafeler kuş uçuşu hesaplanır. Kendi sunucunuz için `.env` içinde `OSRM_URL`, kapatmak için `OSRM_URL=` yazın.
+- **Büyük harita:** Haritaya tıklayın ya da "Büyüt" düğmesine basın; pencerede sürükleyip yakınlaştırabilirsiniz. Esc ile kapanır.

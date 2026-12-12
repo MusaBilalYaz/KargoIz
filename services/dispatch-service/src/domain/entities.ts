@@ -111,6 +111,10 @@ export class DeliveryTask {
 
   @Column({ name: 'failure_reason', type: 'varchar', length: 24, nullable: true })
   failureReason: string | null;
+
+  /** Optimize edilmiş teslim sırası (1'den başlar); optimizasyon yapılmadıysa null. */
+  @Column({ name: 'route_sequence', type: 'int', nullable: true })
+  routeSequence: number | null;
 }
 
 export type MovementType =

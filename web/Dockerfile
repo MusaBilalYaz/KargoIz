@@ -6,6 +6,11 @@ COPY package.json package-lock.json ./
 COPY web/package.json web/
 RUN npm ci -w @kargo/web --no-audit --no-fund
 COPY web web
+# GELİŞTİRME ARACI: hızlı giriş butonları. DEV_QUICK_LOGIN=false (varsayılan) ise düğmeler ve şifreler pakete girmez.
+ARG VITE_DEV_QUICK_LOGIN=false
+ARG VITE_DEV_ADMIN_EMAIL=
+ARG VITE_DEV_ADMIN_PASSWORD=
+ENV VITE_DEV_QUICK_LOGIN=$VITE_DEV_QUICK_LOGIN VITE_DEV_ADMIN_EMAIL=$VITE_DEV_ADMIN_EMAIL VITE_DEV_ADMIN_PASSWORD=$VITE_DEV_ADMIN_PASSWORD
 RUN npm run build -w @kargo/web
 
 # 2. aşama: nginx statik dosyaları sunar, /api isteklerini Gateway'e iletir

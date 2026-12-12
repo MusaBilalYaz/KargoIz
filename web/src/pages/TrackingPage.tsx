@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { DeliveryGauge } from '../components/DeliveryGauge';
+import { TrackingTimeline } from '../components/TrackingTimeline';
 import { ErrorNotice, Field, Spinner, StatusBadge } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { formatDateTime, formatTrackingNumber } from '../lib/format';
@@ -75,7 +76,6 @@ export function TrackingPage() {
 }
 
 function TrackingResult({ view }: { view: TrackingView }) {
-  const events = [...view.events].reverse();
   return (
     <div className="detail">
       <div className="stack">
@@ -111,21 +111,7 @@ function TrackingResult({ view }: { view: TrackingView }) {
         </section>
       </div>
       <div className="detail__side">
-        <section className="panel">
-          <h3>Paketin yolculuğu</h3>
-          <ol className="timeline">
-            {events.map((event) => (
-              <li key={`${event.occurredAt}-${event.title}`}>
-                <div className="timeline__title">{event.title}</div>
-                <div className="timeline__meta">
-                  {formatDateTime(event.occurredAt)}
-                  {event.location ? `, ${event.location}` : null}
-                </div>
-                {event.description ? <div className="timeline__note">{event.description}</div> : null}
-              </li>
-            ))}
-          </ol>
-        </section>
+        <TrackingTimeline events={view.events} />
       </div>
     </div>
   );

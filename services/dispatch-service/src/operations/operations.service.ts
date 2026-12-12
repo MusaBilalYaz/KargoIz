@@ -5,12 +5,14 @@ import { appendToOutbox, AppError, createEvent, EVENTS, EventEnvelope, processOn
 import { DataSource, EntityManager, In, IsNull } from 'typeorm';
 import { DISPATCH_CONFIG, DispatchConfig } from '../config';
 import { DirectoryService } from '../directory/directory.service';
+import { distanceKm, LatLng, locateAddress, locateBranch } from '../domain/geo';
+import { ROUTE_PLANNER, RoadPath, RoutePlanner, RouteResult } from '../route/route.client';
 import { Branch, Courier, DeliveryTask, Movement, MovementType } from '../domain/entities';
 import { FAILURE_REASON_LABELS, RELATIONSHIP_LABELS, RETURN_REASON_LABELS, ReturnReason } from '../domain/labels';
 import { namesMatch } from '../domain/names';
 import { chargeableWeightOf, Parcel, ParcelStatus } from '../domain/parcel.entity';
 import type { AcceptanceDto, AssignmentDto, DeliverDto, FailDto, HandoverDto, MovementDto } from './dto';
-import { ParcelView, TaskView, toParcelView, toTaskView } from './views';
+import { ParcelView, RouteStopView, RouteView, TaskView, toParcelView, toTaskView } from './views';
 
 interface ShipmentCreatedPayload {
   shipmentId: string;
@@ -41,6 +43,15 @@ export interface AssignmentResult {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ACTIVE_TASK_STATUSES: DeliveryTask['status'][] = ['ASSIGNED', 'OUT_FOR_DELIVERY'];
 
+/** Kayıtlı rota sırası olanlar önce (sıraya göre), diğerleri atama sırasıyla. */
+function inRouteOrder(tasks: DeliveryTask[]): DeliveryTask[] {
+  return [...tasks].sort((a, b) => {
+    const left = a.routeSequence ?? Number.MAX_SAFE_INTEGER;
+    const right = b.routeSequence ?? Number.MAX_SAFE_INTEGER;
+    return left !== right ? left - right : a.assignedAt.getTime() - b.assignedAt.getTime();
+  });
+}
+
 /**
  * Şube ve Kurye servisinin komutları. Her komut tek veritabanı işleminde: koli satırı kilitlenir,
  * durum değişir, hareket kaydı yazılır ve olay outbox'a eklenir (Transactional Outbox, rapor 5.3).
@@ -51,6 +62,7 @@ export class OperationsService {
     @InjectDataSource() private readonly dataSource: DataSource,
     @Inject(DISPATCH_CONFIG) private readonly config: DispatchConfig,
     private readonly directory: DirectoryService,
+    @Inject(ROUTE_PLANNER) private readonly routePlanner: RoutePlanner,
   ) {}
 
   // ---------------------------------------------------------------- Kafka girişleri
@@ -300,7 +312,115 @@ export class OperationsService {
     if (tasks.length === 0) return [];
     const parcels = await this.dataSource.getRepository(Parcel).findBy({ shipmentId: In(tasks.map((task) => task.shipmentId)) });
     const byId = new Map(parcels.map((parcel) => [parcel.shipmentId, parcel]));
-    return tasks.map((task) => toTaskView(task, byId.get(task.shipmentId) as Parcel));
+    return inRouteOrder(tasks).map((task) => toTaskView(task, byId.get(task.shipmentId) as Parcel));
+  }
+
+  /**
+   * Kuryenin günlük teslim sırasını Rota servisine hesaplatır ve görevlere kaydeder (UC-04, FR-31, FR-32).
+   * Servis yanıt vermezse liste mevcut sırayla (önce kayıtlı rota sırası, sonra atama sırası) döner ve
+   * dağıtım engellenmez; bu durum yanıtta optimized=false olarak bildirilir.
+   */
+  async planRoute(userId: string): Promise<RouteView> {
+    const courier = await this.directory.requireCourier(this.dataSource.manager, userId);
+    const branch = await this.directory.requireBranch(this.dataSource.manager, courier.branchId);
+    const depot = locateBranch(branch.city, branch.code);
+    const tasks = await this.dataSource.getRepository(DeliveryTask).find({
+      where: { courierId: courier.id, status: In(ACTIVE_TASK_STATUSES) },
+      order: { assignedAt: 'ASC' },
+    });
+    const parcels = tasks.length
+      ? await this.dataSource.getRepository(Parcel).findBy({ shipmentId: In(tasks.map((task) => task.shipmentId)) })
+      : [];
+    const parcelOf = new Map(parcels.map((parcel) => [parcel.shipmentId, parcel]));
+    const stopOf = (task: DeliveryTask) => {
+      const parcel = parcelOf.get(task.shipmentId) as Parcel;
+      const { city, district, addressLine } = parcel.recipient;
+      return { task, parcel, ...locateAddress(city, district, addressLine), demand: parcel.measuredDesi ?? parcel.declaredDesi };
+    };
+    const stops = tasks.map(stopOf);
+    const base = { depot: { name: branch.name, ...depot } };
+    if (stops.length === 0) {
+      return { ...base, optimized: true, solver: null, stops: [], totalDistanceKm: 0, returnDistanceKm: 0, geometry: null, pathSource: null, unscheduled: [], message: null };
+    }
+
+    let result: RouteResult | null = null;
+    try {
+      result = await this.routePlanner.optimize({
+        depot,
+        vehicleCapacity: courier.capacityDesi,
+        stops: stops.map(({ task, lat, lng, demand }) => ({ id: task.id, lat, lng, demand })),
+      });
+    } catch {
+      result = null;
+    }
+
+    const byTaskId = new Map(stops.map((stop) => [stop.task.id, stop]));
+    const orderedIds = result ? result.orderedStopIds : inRouteOrder(tasks).map((task) => task.id);
+    const droppedIds = result ? new Set(result.droppedStopIds) : new Set<string>();
+    const legKm = new Map(result?.legs.map((leg) => [leg.stopId, leg.distanceKm]) ?? []);
+
+    await this.dataSource.transaction(async (manager) => {
+      const repository = manager.getRepository(DeliveryTask);
+      if (result) {
+        for (const stop of stops) {
+          const index = orderedIds.indexOf(stop.task.id);
+          await repository.update({ id: stop.task.id }, { routeSequence: index >= 0 ? index + 1 : null });
+        }
+      }
+    });
+
+    // Sıralı noktalar arasındaki gerçek yol. Yol servisi (ya da Rota servisi) yanıt vermezse düz çizgiyle devam edilir.
+    const waypoints = [depot, ...orderedIds.map((taskId) => (byTaskId.get(taskId) as (typeof stops)[number]) as LatLng), depot];
+    let road: RoadPath | null = null;
+    try {
+      road = await this.routePlanner.path(waypoints);
+    } catch {
+      road = null;
+    }
+    const byRoad = road?.source === 'ROAD' && road.legs.length === waypoints.length - 1 ? road : null;
+
+    let previous = depot;
+    let totalKm = 0;
+    const views: RouteStopView[] = orderedIds.map((taskId, index) => {
+      const stop = byTaskId.get(taskId) as (typeof stops)[number];
+      const fromPrevious = byRoad ? byRoad.legs[index].distanceKm : (legKm.get(taskId) ?? Math.round(distanceKm(previous, stop) * 100) / 100);
+      totalKm += fromPrevious;
+      previous = stop;
+      return {
+        taskId,
+        trackingNumber: stop.parcel.trackingNumber,
+        status: stop.task.status,
+        sequence: index + 1,
+        recipientName: stop.parcel.recipient.name,
+        district: stop.parcel.recipient.district,
+        addressLine: stop.parcel.recipient.addressLine,
+        desi: stop.demand,
+        lat: stop.lat,
+        lng: stop.lng,
+        distanceFromPreviousKm: fromPrevious,
+      };
+    });
+    const returnKm = byRoad ? byRoad.legs[byRoad.legs.length - 1].distanceKm : result ? result.returnDistanceKm : Math.round(distanceKm(previous, depot) * 100) / 100;
+    const unscheduled = [...droppedIds].map((taskId) => {
+      const stop = byTaskId.get(taskId) as (typeof stops)[number];
+      return { taskId, trackingNumber: stop.parcel.trackingNumber, desi: stop.demand };
+    });
+    return {
+      ...base,
+      optimized: result !== null,
+      solver: result?.solver ?? null,
+      stops: views,
+      totalDistanceKm: byRoad ? Math.round((totalKm + returnKm) * 100) / 100 : result ? result.totalDistanceKm : Math.round((totalKm + returnKm) * 100) / 100,
+      returnDistanceKm: returnKm,
+      geometry: road ? road.geometry : null,
+      pathSource: road ? road.source : null,
+      unscheduled,
+      message: result
+        ? unscheduled.length > 0
+          ? 'Bazı paketler araç kapasitesine sığmadığı için sıraya alınmadı'
+          : null
+        : 'Rota hesaplanamadı; liste atama sırasıyla gösteriliyor. Dağıtıma yine de çıkabilirsiniz',
+    };
   }
 
   /** Atanan tüm paketler için dağıtıma çıkış (FR-20). */
@@ -327,6 +447,10 @@ export class OperationsService {
         await this.record(manager, parcel, 'OUT_FOR_DELIVERY', branch.id, userId, note);
         await appendToOutbox(manager, [
           this.event(EVENTS.ShipmentOutForDelivery, parcel, {
+            customerId: parcel.customerId,
+            destination: locateAddress(parcel.recipient.city, parcel.recipient.district, parcel.recipient.addressLine),
+            depot: locateBranch(branch.city, branch.code),
+            routeSequence: task.routeSequence,
             courierId: courier.id,
             courierName: courier.fullName,
             branchId: branch.id,

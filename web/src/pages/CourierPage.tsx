@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
+import { RoutePanel } from '../components/RoutePanel';
 import { ErrorNotice, Field, Spinner } from '../components/ui';
 import { api } from '../lib/api';
 import { formatDateTime, formatNumber, formatTrackingNumber } from '../lib/format';
 import { FAILURE_REASON_OPTIONS, RELATIONSHIP_OPTIONS } from '../lib/roles';
-import type { MeView, TaskView } from '../lib/types';
+import type { MeView, RouteView, TaskView } from '../lib/types';
 
 /** Kurye ekranı: atanan paketler, dağıtıma çıkış, adreste teslim ve teslim edilemedi kaydı (FR-20 – FR-23). */
 export function CourierPage() {
@@ -15,6 +16,15 @@ export function CourierPage() {
     mutationFn: () => api.post<TaskView[]>('/courier/tasks/start'),
     onSuccess: () => client.invalidateQueries({ queryKey: ['courier-tasks'] }),
   });
+
+  const plan = useMutation({
+    mutationFn: () => api.post<RouteView>('/courier/tasks/route'),
+    onSuccess: (result) => {
+      setRoute(result);
+      void client.invalidateQueries({ queryKey: ['courier-tasks'] });
+    },
+  });
+  const [route, setRoute] = useState<RouteView | null>(null);
 
   if (me.isPending || tasks.isPending) return <Spinner />;
   if (me.error) return <ErrorNotice error={me.error} />;
@@ -33,15 +43,24 @@ export function CourierPage() {
             {me.data.branch.name}, {me.data.branch.city}. Merhaba {me.data.fullName}. Araç yükü: {formatNumber(load)} / {me.data.capacityDesi} desi.
           </p>
         </div>
-        {assigned.length > 0 ? (
-          <button className="btn" type="button" disabled={start.isPending} onClick={() => start.mutate()}>
-            {start.isPending ? 'Başlatılıyor…' : `Dağıtıma çık (${assigned.length} paket)`}
-          </button>
-        ) : null}
+        <div className="button-row">
+          {assigned.length + active.length > 0 ? (
+            <button className="btn btn--ghost" type="button" disabled={plan.isPending} onClick={() => plan.mutate()}>
+              {plan.isPending ? 'Hesaplanıyor…' : route ? 'Rotayı yeniden hesapla' : 'Rotayı hesapla'}
+            </button>
+          ) : null}
+          {assigned.length > 0 ? (
+            <button className="btn" type="button" disabled={start.isPending} onClick={() => start.mutate()}>
+              {start.isPending ? 'Başlatılıyor…' : `Dağıtıma çık (${assigned.length} paket)`}
+            </button>
+          ) : null}
+        </div>
       </div>
       <ErrorNotice error={start.error} />
+      <ErrorNotice error={plan.error} />
 
       <div className="stack stack--sections">
+      {route && assigned.length + active.length > 0 ? <RoutePanel route={route} /> : null}
       {tasks.data.length === 0 ? (
         <div className="empty">
           <h2 style={{ fontSize: 'var(--step-2)' }}>Şu an size atanmış paket yok</h2>
@@ -96,7 +115,10 @@ function TaskCard({ task }: { task: TaskView }) {
     <article className="panel stack task">
       <div className="track-head">
         <div>
-          <p className="mono">{formatTrackingNumber(task.trackingNumber)}</p>
+          <p className="mono">
+            {task.routeSequence ? <span className="seq-chip">{task.routeSequence}. durak</span> : null}
+            {formatTrackingNumber(task.trackingNumber)}
+          </p>
           <p className="muted" style={{ fontSize: 'var(--step--1)' }}>
             {task.attemptNumber}. deneme, {formatNumber(task.desi)} desi
             {task.startedAt ? `, ${formatDateTime(task.startedAt)} tarihinde dağıtıma çıkıldı` : null}

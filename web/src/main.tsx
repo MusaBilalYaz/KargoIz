@@ -5,6 +5,7 @@ import '@fontsource/ibm-plex-mono/400.css';
 import './styles/app.css';
 import './styles/design.css';
 import './styles/dark.css';
+import './styles/live.css';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
@@ -14,10 +15,13 @@ import { Layout, RequireAuth } from './components/Layout';
 import { ApiError } from './lib/api';
 import { AuthProvider } from './lib/auth';
 import { applyTheme, currentTheme } from './lib/theme';
+import { AdminLivePage } from './pages/AdminLivePage';
+import { AdminNotificationsPage } from './pages/AdminNotificationsPage';
 import { AdminPage } from './pages/AdminPage';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { CourierPage } from './pages/CourierPage';
 import { HomePage } from './pages/HomePage';
+import { LivePage } from './pages/LivePage';
 import { NewShipmentPage } from './pages/NewShipmentPage';
 import { ShipmentDetailPage } from './pages/ShipmentDetailPage';
 import { ShipmentsPage } from './pages/ShipmentsPage';
@@ -65,7 +69,10 @@ createRoot(document.getElementById('root')!).render(
               <Route path="takip/:number" element={<TrackingPage />} />
               <Route path="sube" element={<RequireAuth roles={['staff']}><StaffPage /></RequireAuth>} />
               <Route path="kurye" element={<RequireAuth roles={['courier']}><CourierPage /></RequireAuth>} />
+              <Route path="izle/:token" element={<LivePage />} />
               <Route path="yonetim" element={<RequireAuth roles={['admin']}><AdminPage /></RequireAuth>} />
+              <Route path="yonetim/harita" element={<RequireAuth roles={['admin']}><AdminLivePage /></RequireAuth>} />
+              <Route path="yonetim/bildirimler" element={<RequireAuth roles={['admin']}><AdminNotificationsPage /></RequireAuth>} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>

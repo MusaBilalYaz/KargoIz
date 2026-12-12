@@ -8,6 +8,9 @@ export interface DispatchConfig {
   holdCheckIntervalSeconds: number;
   /** Gerçek PostgreSQL'de true; testlerdeki pg-mem SKIP LOCKED desteklemez. */
   skipLockedRows: boolean;
+  /** Rota Optimizasyonu servisinin iç ağ adresi. */
+  routeServiceUrl: string;
+  routeTimeoutMs: number;
 }
 
 export const DISPATCH_CONFIG = Symbol('DISPATCH_CONFIG');
@@ -18,6 +21,8 @@ export function loadDispatchConfig(): DispatchConfig {
     branchHoldDays: intEnv('BRANCH_HOLD_DAYS', 3),
     holdCheckIntervalSeconds: intEnv('HOLD_CHECK_INTERVAL_SECONDS', 60),
     skipLockedRows: optionalEnv('HOLD_JOB_SKIP_LOCKED', 'true') === 'true',
+    routeServiceUrl: optionalEnv('ROUTE_SERVICE_URL', 'http://route-service:3000'),
+    routeTimeoutMs: intEnv('ROUTE_TIMEOUT_MS', 4000),
   };
 }
 

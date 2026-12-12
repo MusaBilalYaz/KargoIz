@@ -10,6 +10,9 @@
     "services/shipment-service",
     "services/dispatch-service",
     "services/tracking-service",
+    "services/notification-service",
+    "services/live-location-service",
+    "simulators/courier-location-simulator",
     "web"
   ],
   "scripts": {

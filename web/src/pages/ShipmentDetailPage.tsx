@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
+import { DeliveryGauge, hasGaugeStage } from '../components/DeliveryGauge';
+import { LiveTracker } from '../components/LiveTracker';
 import { PaymentPanel } from '../components/PaymentPanel';
+import { TrackingTimeline } from '../components/TrackingTimeline';
 import { Barcode, Countdown, ErrorNotice, Spinner, StatusBadge, TrackingNumber } from '../components/ui';
 import { api } from '../lib/api';
 import { formatDateTime, formatMoney, formatNumber } from '../lib/format';
-import type { Payment, Shipment, ShipmentStatus } from '../lib/types';
+import type { Payment, Shipment, ShipmentStatus, TrackingView } from '../lib/types';
 
 const CANCELLABLE: ShipmentStatus[] = ['PENDING_PAYMENT', 'CREATED'];
 
@@ -19,6 +22,17 @@ export function ShipmentDetailPage() {
     queryFn: () => api.get<Shipment>(`/shipments/${id}`),
     // Ödeme sonrası durum değişikliği olaylarla, birkaç saniye içinde gelir
     refetchInterval: (query) => (query.state.data?.status === 'PENDING_PAYMENT' ? 3000 : 15_000),
+  });
+
+  // Yolculuk geçmişi, herkese açık takip sayfasıyla aynı kaynaktan (Takip servisi) gelir; takip numarası
+  // ödeme onayından sonra atanır. Kayıt henüz oluşmadıysa aşağıda gönderi durum geçmişi gösterilir.
+  const trackingNumber = shipment.data?.trackingNumber;
+  const tracking = useQuery({
+    queryKey: ['tracking', trackingNumber],
+    queryFn: () => api.get<TrackingView>(`/tracking/${trackingNumber}`, { auth: false }),
+    enabled: Boolean(trackingNumber),
+    refetchInterval: 15_000,
+    retry: false,
   });
 
   const isClosed = shipment.data?.status === 'CANCELLED';
@@ -115,6 +129,8 @@ export function ShipmentDetailPage() {
             </div>
           </article>
 
+          {data.status === 'OUT_FOR_DELIVERY' ? <LiveTracker source={{ kind: 'shipment', id: data.id }} quiet /> : null}
+
           <section className="panel">
             <div className="parties">
               {[
@@ -176,20 +192,30 @@ export function ShipmentDetailPage() {
             </section>
           ) : null}
 
-          <section className="panel">
-            <h3>Gönderi geçmişi</h3>
-            <ol className="timeline">
-              {history.map((entry) => (
-                <li key={`${entry.status}-${entry.at}`}>
-                  <div className="timeline__title">{entry.label}</div>
-                  <div className="timeline__meta">
-                    {formatDateTime(entry.at)}
-                    {entry.note ? `, ${entry.note}` : null}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </section>
+          {hasGaugeStage(data.status) ? (
+            <section className="panel" aria-label="Teslimat durumu">
+              <DeliveryGauge status={data.status} />
+            </section>
+          ) : null}
+
+          {tracking.data && tracking.data.events.length > 0 ? (
+            <TrackingTimeline events={tracking.data.events} title="Gönderi geçmişi" />
+          ) : (
+            <section className="panel">
+              <h3>Gönderi geçmişi</h3>
+              <ol className="timeline">
+                {history.map((entry) => (
+                  <li key={`${entry.status}-${entry.at}`}>
+                    <div className="timeline__title">{entry.label}</div>
+                    <div className="timeline__meta">
+                      {formatDateTime(entry.at)}
+                      {entry.note ? `, ${entry.note}` : null}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
 
           {CANCELLABLE.includes(data.status) ? (
             <section className="panel stack">

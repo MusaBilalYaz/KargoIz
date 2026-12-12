@@ -1,10 +1,13 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, lazy, Suspense, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { ErrorNotice, Field } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { EMAIL_ERROR, isValidEmail } from '../lib/validate';
 import { HOME_BY_ROLE } from '../lib/roles';
 import type { User } from '../lib/types';
+
+// GELİŞTİRME ARACI: yalnızca VITE_DEV_QUICK_LOGIN=true ile derlenince pakete girer (bkz. DevQuickLogin.tsx).
+const DevQuickLogin = import.meta.env.VITE_DEV_QUICK_LOGIN === 'true' ? lazy(() => import('../components/DevQuickLogin')) : null;
 
 function homeFor(user: User, from?: string): string {
   if (from && from !== '/giris' && from !== '/kayit') return from;
@@ -22,17 +25,27 @@ export function LoginPage() {
 
   if (user) return <Navigate to={homeFor(user, from)} replace />;
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
+  const signIn = async (address: string, secret: string) => {
     setPending(true);
     setError(null);
     try {
-      navigate(homeFor(await login(email, password), from), { replace: true });
+      navigate(homeFor(await login(address, secret), from), { replace: true });
     } catch (caught) {
       setError(caught);
     } finally {
       setPending(false);
     }
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void signIn(email, password);
+  };
+
+  const quickSignIn = (address: string, secret: string) => {
+    setEmail(address);
+    setPassword(secret);
+    void signIn(address, secret);
   };
 
   return (
@@ -59,6 +72,11 @@ export function LoginPage() {
           </p>
         </form>
       </div>
+      {DevQuickLogin ? (
+        <Suspense fallback={null}>
+          <DevQuickLogin disabled={pending} onPick={quickSignIn} />
+        </Suspense>
+      ) : null}
       </section>
     </>
   );

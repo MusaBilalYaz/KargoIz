@@ -22,6 +22,9 @@ const STAGE_BY_STATUS: Partial<Record<ShipmentStatus, number>> = {
   DELIVERED: 4,
 };
 
+/** Gösterge bu durumu bir aşama olarak çizebilir mi? (İade, iptal ve ödeme bekleyen gönderiler çizemez.) */
+export const hasGaugeStage = (status: ShipmentStatus): boolean => STAGE_BY_STATUS[status] !== undefined;
+
 const CX = 200;
 const CY = 190;
 const R_OUT = 180;

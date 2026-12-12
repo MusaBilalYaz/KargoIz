@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { AuthUser, CurrentUser, Roles } from '@kargo/platform';
 import { AcceptanceDto, AssignmentDto, DeliverDto, FailDto, HandoverDto, ListParcelsQuery, MovementDto, normalizeTrackingNumber } from './dto';
 import { AcceptanceResult, AssignmentResult, OperationsService } from './operations.service';
-import { ParcelView, TaskView } from './views';
+import { ParcelView, RouteView, TaskView } from './views';
 
 @ApiTags('dispatch')
 @ApiBearerAuth()
@@ -64,6 +64,13 @@ export class CourierController {
   @ApiOperation({ summary: 'Kuryenin atanmış ve dağıtımdaki görevleri' })
   list(@CurrentUser() user: AuthUser): Promise<TaskView[]> {
     return this.operations.courierTasks(user.id);
+  }
+
+  @Post('route')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Günün teslim sırasını optimize eder ve kaydeder; Rota servisi yanıt vermezse atama sırası döner (FR-31)' })
+  route(@CurrentUser() user: AuthUser): Promise<RouteView> {
+    return this.operations.planRoute(user.id);
   }
 
   @Post('start')

@@ -1,0 +1,37 @@
+{
+  "name": "@kargo/courier-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Kurye konum simülatörü: dağıtımdaki kuryeleri rota sırasıyla hareket ettirip konumlarını Kafka'ya yazar (FR-28)",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@kargo/platform": "*"
+  },
+  "devDependencies": {},
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/src",
+      "<rootDir>/test"
+    ],
+    "transform": {
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": "tsconfig.json",
+          "diagnostics": {
+            "ignoreCodes": [
+              151002
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

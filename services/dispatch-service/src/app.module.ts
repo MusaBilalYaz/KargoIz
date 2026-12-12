@@ -20,9 +20,10 @@ import { DispatchModule } from './dispatch.module';
 import { Branch, Courier, DeliveryTask, Movement, StaffMember } from './domain/entities';
 import { Parcel } from './domain/parcel.entity';
 import { InitialSchema1765500000000 } from './migrations/1765500000000-InitialSchema';
+import { RouteSequence1765520000000 } from './migrations/1765520000000-RouteSequence';
 
 export const DISPATCH_ENTITIES = [Branch, StaffMember, Courier, Parcel, DeliveryTask, Movement, OutboxMessage, InboxMessage];
-export const DISPATCH_MIGRATIONS = [InitialSchema1765500000000];
+export const DISPATCH_MIGRATIONS = [InitialSchema1765500000000, RouteSequence1765520000000];
 
 @Module({
   imports: [

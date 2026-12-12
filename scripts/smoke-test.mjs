@@ -425,5 +425,111 @@ await step('Alıcı paketi şubeden kimliğiyle teslim alabilir', async () => {
   await waitStatus(buyer.accessToken, pickup.id, 'DELIVERED');
 });
 
+// ------------------------------------------------------------------ Bildirim, rota ve canlı konum
+console.log('\nBildirim, rota ve canlı konum');
+
+let admin;
+let live = {};
+const notifications = async (query = '') => (await call('GET', `/api/notifications?limit=200${query}`, { token: admin, expect: 200 })).data;
+const findNotification = (list, predicate) => list.find(predicate);
+
+await step('Yönetici giriş yapar; müşteri bildirim kayıtlarını göremez (403), kimliksiz istek 401 alır', async () => {
+  admin = (await call('POST', '/api/auth/login', { body: { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD }, expect: 200 })).data.accessToken;
+  await call('GET', '/api/notifications', { token: buyer.accessToken, expect: 403 });
+  await call('GET', '/api/notifications', { expect: 401 });
+  await call('GET', '/api/live/couriers', { token: buyer.accessToken, expect: 403 });
+  await call('GET', '/api/live/couriers', { expect: 401 });
+});
+
+await step('Gönderi oluşunca göndericiye e-posta kaydı düşer ve gönderilir (FR-26, FR-27)', async () => {
+  const shipment = await paidShipment();
+  live.shipment = shipment;
+  const record = await waitFor('gönderi bildiriminin gönderilmesi', async () => {
+    const list = await notifications('&channel=EMAIL');
+    const found = findNotification(list, (n) => n.kind === 'SHIPMENT_CREATED' && n.trackingNumber === shipment.trackingNumber);
+    return { done: found?.status === 'SENT', value: found?.status ?? null };
+  });
+  const list = await notifications('&channel=EMAIL');
+  const mail = findNotification(list, (n) => n.kind === 'SHIPMENT_CREATED' && n.trackingNumber === shipment.trackingNumber);
+  if (mail.recipient !== customer.email) throw new Error(`alıcı ${mail.recipient}`);
+  if (list.filter((n) => n.kind === 'SHIPMENT_CREATED' && n.trackingNumber === shipment.trackingNumber).length !== 1) throw new Error('mükerrer bildirim');
+  return `${mail.subject}`;
+});
+
+await step('Kurye rotasını ister: kapasiteye uyan duraklar sıralanır, Rota servisi yanıt verir (FR-31, FR-32)', async () => {
+  await carryToAnkara(live.shipment.trackingNumber);
+  const courierId = (await call('GET', '/api/couriers', { token: staff.ankara, expect: 200 })).data.find((c) => c.fullName === 'Kemal Yıldız').id;
+  const { data } = await dispatch('POST', '/assignments', staff.ankara, { courierId, trackingNumbers: [live.shipment.trackingNumber] }, 200);
+  if (data.assigned.length !== 1) throw new Error(`atama yapılamadı: ${JSON.stringify(data.skipped)}`);
+  const route = (await call('POST', '/api/courier/tasks/route', { token: staff.courier, expect: 200 })).data;
+  if (route.stops.length < 1) throw new Error('rota boş');
+  if (!route.optimized) throw new Error(`rota optimize edilemedi: ${route.message}`);
+  // Yol çizgisi OSRM'e (internet) bağlıdır; ulaşılamazsa düz çizgi gelir ve test başarısız sayılmaz.
+  if (!Array.isArray(route.geometry) || route.geometry.length < route.stops.length + 2) throw new Error('rota çizgisi yok');
+  return `${route.stops.length} durak, ${route.totalDistanceKm} km, yöntem ${route.solver}, çizgi ${route.pathSource === 'ROAD' ? 'karayolu' : 'düz (yol servisine ulaşılamadı)'}`;
+});
+
+await step('Dağıtıma çıkışta alıcıya canlı izleme bağlantısı SMS ile gider (FR-29)', async () => {
+  await call('POST', '/api/courier/tasks/start', { token: staff.courier, expect: 200 });
+  await waitStatus(buyer.accessToken, live.shipment.id, 'OUT_FOR_DELIVERY');
+  const sms = await waitFor('canlı izleme SMS\'inin gönderilmesi', async () => {
+    const list = await notifications('&channel=SMS');
+    const found = findNotification(list, (n) => n.kind === 'TRACKING_LINK' && n.trackingNumber === live.shipment.trackingNumber && n.status === 'SENT');
+    return { done: Boolean(found), value: found ?? null };
+  }, 30_000);
+  const match = sms.body.match(/\/izle\/([A-Za-z0-9_-]+)/);
+  if (!match) throw new Error(`SMS metninde bağlantı yok: ${sms.body}`);
+  live.token = match[1];
+  if (!/\*\*\*/.test(sms.recipient)) throw new Error('telefon numarası kayıtta maskelenmemiş');
+  return `numara ${sms.recipient}`;
+});
+
+await step('Bağlantı giriş istemeden açılır; kurye adı kısaltılır, adres koordinatı döner', async () => {
+  const { data } = await call('GET', `/api/live/links/${live.token}`, { expect: 200 });
+  if (data.status !== 'ACTIVE') throw new Error(`durum ${data.status}`);
+  if (!/^\S+ \S\.$/.test(data.courierName)) throw new Error(`kurye adı kısaltılmamış: ${data.courierName}`);
+  if (!data.destination) throw new Error('varış noktası yok');
+  await call('GET', '/api/live/links/gecersiz-belirtec', { expect: 404 });
+  return data.courierName;
+});
+
+await step('Simülatör konum gönderir; bağlantıdan ve göndericinin hesabından görünür (FR-28)', async () => {
+  const view = await waitFor('kurye konumunun görünmesi', async () => {
+    const { data } = await call('GET', `/api/live/links/${live.token}`, { expect: 200 });
+    return { done: data.location !== null, value: data.location ?? null };
+  }, 60_000);
+  const own = await call('GET', `/api/live/shipments/${live.shipment.id}`, { token: buyer.accessToken, expect: 200 });
+  if (!own.data.location) throw new Error('göndericinin görünümünde konum yok');
+  return `${view.lat}, ${view.lng}`;
+});
+
+await step('Yönetici tüm aktif kuryeleri tek listede görür (FR-30); başka müşteri bu paketi izleyemez', async () => {
+  const list = (await call('GET', '/api/live/couriers', { token: admin, expect: 200 })).data;
+  const courier = list.find((c) => c.stops.some((stop) => stop.trackingNumber === live.shipment.trackingNumber));
+  if (!courier) throw new Error('kurye yönetici listesinde yok');
+  const stranger = (await call('POST', '/api/auth/register', { body: { email: `yabanci-${unique}@example.com`, password: 'Guclu-Sifre-123', fullName: 'Başka Müşteri' }, expect: 201 })).data;
+  await call('GET', `/api/live/shipments/${live.shipment.id}`, { token: stranger.accessToken, expect: 403 });
+  return `${courier.courierName}, ${courier.stops.length} durak`;
+});
+
+await step('Teslimattan sonra bağlantı kapanır (410), gönderici ve alıcı bilgilendirilir', async () => {
+  const task = (await call('GET', '/api/courier/tasks', { token: staff.courier, expect: 200 })).data.find((t) => t.trackingNumber === live.shipment.trackingNumber);
+  await call('POST', `/api/courier/tasks/${task.id}/deliver`, { token: staff.courier, body: { receivedBy: 'Mehmet Demir', relationship: 'SELF' }, expect: 200 });
+  await waitStatus(buyer.accessToken, live.shipment.id, 'DELIVERED');
+  const closed = await waitFor('bağlantının kapanması', async () => {
+    const { status, data } = await call('GET', `/api/live/links/${live.token}`);
+    return { done: status === 410, value: status };
+  });
+  const response = await call('GET', `/api/live/links/${live.token}`, { expect: 410 });
+  if (response.data.details?.status !== 'DELIVERED') throw new Error(`kapanış durumu ${response.data.details?.status}`);
+  const sent = await waitFor('teslim bildirimlerinin gönderilmesi', async () => {
+    const list = (await notifications()).filter((n) => n.kind === 'DELIVERED' && n.trackingNumber === live.shipment.trackingNumber && n.status === 'SENT');
+    return { done: list.length === 2, value: list.map((n) => n.channel) };
+  }, 30_000);
+  const couriers = (await call('GET', '/api/live/couriers', { token: admin, expect: 200 })).data;
+  if (couriers.some((c) => c.stops.some((stop) => stop.trackingNumber === live.shipment.trackingNumber))) throw new Error('teslim edilen paket kurye durağı olarak kalmış');
+  return `bildirimler: ${sent.join(', ')}`;
+});
+
 console.log(failures === 0 ? '\nTüm adımlar başarılı.' : `\n${failures} adım başarısız.`);
 process.exit(failures === 0 ? 0 : 1);

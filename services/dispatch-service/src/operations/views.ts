@@ -1,4 +1,5 @@
 import { Branch, DeliveryTask } from '../domain/entities';
+import { LatLng, locateAddress } from '../domain/geo';
 import { chargeableWeightOf, Measurements, Parcel, PARCEL_STATUS_LABELS, ParcelStatus, Party } from '../domain/parcel.entity';
 
 export type ParcelAction = 'ACCEPT' | 'DEPART' | 'ARRIVE' | 'ASSIGN' | 'HANDOVER';
@@ -41,6 +42,46 @@ export interface TaskView {
   assignedAt: string;
   startedAt: string | null;
   finishedAt: string | null;
+  /** Optimize edilmiş teslim sırası (1'den başlar); optimizasyon yapılmadıysa null. */
+  routeSequence: number | null;
+  /** Teslimat adresinin simüle edilmiş koordinatı (harita için). */
+  location: LatLng;
+}
+
+export interface RouteStopView {
+  taskId: string;
+  trackingNumber: string;
+  status: DeliveryTask['status'];
+  sequence: number;
+  recipientName: string;
+  district: string;
+  addressLine: string;
+  desi: number;
+  lat: number;
+  lng: number;
+  /** Bir önceki duraktan (ilk durak için şubeden) kuş uçuşu mesafe, km. */
+  distanceFromPreviousKm: number;
+}
+
+/** Rota Optimizasyonu isteğinin kurye ekranına dönen sonucu. */
+export interface RouteView {
+  /** false ise Rota servisine ulaşılamadı ve liste atama sırasıyla gösteriliyor. */
+  optimized: boolean;
+  solver: string | null;
+  depot: { name: string; lat: number; lng: number };
+  stops: RouteStopView[];
+  totalDistanceKm: number;
+  returnDistanceKm: number;
+  /**
+   * Depodan çıkıp duraklardan geçerek depoya dönen yol çizgisi, [enlem, boylam] çiftleri. null ise yol
+   * hesaplanamadı ve arayüz durakları düz çizgiyle birleştirir.
+   */
+  geometry: [number, number][] | null;
+  /** ROAD ise mesafeler karayoluna göre, STRAIGHT ise kuş uçuşu hesaplanmıştır; null: yol servisine ulaşılamadı. */
+  pathSource: 'ROAD' | 'STRAIGHT' | null;
+  /** Araç kapasitesine sığmadığı için sıraya alınmayan görevler. */
+  unscheduled: { taskId: string; trackingNumber: string; desi: number }[];
+  message: string | null;
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -140,5 +181,7 @@ export function toTaskView(task: DeliveryTask, parcel: Parcel): TaskView {
     assignedAt: task.assignedAt.toISOString(),
     startedAt: task.startedAt?.toISOString() ?? null,
     finishedAt: task.finishedAt?.toISOString() ?? null,
+    routeSequence: task.routeSequence,
+    location: locateAddress(city, district, addressLine),
   };
 }

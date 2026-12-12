@@ -1,0 +1,74 @@
+/* GELİŞTİRME ARACI: hızlı giriş paneli (DevQuickLogin.tsx). Yalnızca renk değişkenlerini kullanır. */
+.devlogin {
+  margin-top: 20px;
+  padding: 14px 16px;
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--route-wash);
+  display: grid;
+  gap: 12px;
+}
+
+.devlogin__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.devlogin__tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--signal);
+  color: #14181f;
+  font-size: var(--step--1);
+  font-weight: 700;
+}
+
+.devlogin__group {
+  display: grid;
+  gap: 6px;
+}
+
+.devlogin__title {
+  font-size: var(--step--1);
+  color: var(--ink-soft);
+}
+
+.devlogin__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.devlogin__btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--step--1);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.devlogin__btn:hover:not(:disabled) {
+  border-color: var(--ink);
+}
+
+.devlogin__btn:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 2px;
+}
+
+.devlogin__btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.devlogin__note {
+  margin: 0;
+  font-size: var(--step--1);
+}

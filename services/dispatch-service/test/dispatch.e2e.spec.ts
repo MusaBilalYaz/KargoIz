@@ -11,6 +11,59 @@ import { DISPATCH_ENTITIES, DISPATCH_MIGRATIONS } from '../src/app.module';
 import { DispatchModule } from '../src/dispatch.module';
 import { Parcel } from '../src/domain/parcel.entity';
 import { OperationsService } from '../src/operations/operations.service';
+import { distanceKm } from '../src/domain/geo';
+import { ROUTE_PLANNER, RoadPath, RoutePlanner, RouteRequest, RouteResult } from '../src/route/route.client';
+
+/** Rota servisinin yerine geçen sahte: en yakın komşu sırası verir, kapasiteyi aşanları dışarıda bırakır. */
+class FakeRoutePlanner implements RoutePlanner {
+  failing = false;
+  /** Yol servisi: 'ROAD' her ayağı 1,5 km sayar ve araya bir ara nokta ekler; 'STRAIGHT' düz çizgi döner. */
+  roads: 'ROAD' | 'STRAIGHT' | 'FAILING' = 'ROAD';
+  calls: RouteRequest[] = [];
+  pathCalls: { lat: number; lng: number }[][] = [];
+
+  async path(points: { lat: number; lng: number }[]): Promise<RoadPath> {
+    this.pathCalls.push(points);
+    if (this.failing || this.roads === 'FAILING') throw new Error('Rota servisi kapalı');
+    const legs = points.slice(1).map((point, index) =>
+      this.roads === 'ROAD' ? { distanceKm: 1.5 } : { distanceKm: Math.round(distanceKm(points[index], point) * 100) / 100 },
+    );
+    const geometry: [number, number][] = [];
+    points.forEach((point, index) => {
+      if (this.roads === 'ROAD' && index > 0) geometry.push([points[index - 1].lat, point.lng]); // yol köşesi
+      geometry.push([point.lat, point.lng]);
+    });
+    return { source: this.roads === 'ROAD' ? 'ROAD' : 'STRAIGHT', geometry, distanceKm: legs.reduce((sum, leg) => sum + leg.distanceKm, 0), durationMinutes: null, legs };
+  }
+
+  async optimize(request: RouteRequest): Promise<RouteResult> {
+    this.calls.push(request);
+    if (this.failing) throw new Error('Rota servisi kapalı');
+    const remaining = [...request.stops];
+    const ordered: string[] = [];
+    const dropped: string[] = [];
+    const legs: RouteResult['legs'] = [];
+    let current: { lat: number; lng: number } = request.depot;
+    let load = 0;
+    let total = 0;
+    while (remaining.length > 0) {
+      remaining.sort((a, b) => distanceKm(current, a) - distanceKm(current, b));
+      const next = remaining.shift() as RouteRequest['stops'][number];
+      if (load + next.demand > request.vehicleCapacity) {
+        dropped.push(next.id);
+        continue;
+      }
+      load += next.demand;
+      const km = Math.round(distanceKm(current, next) * 100) / 100;
+      legs.push({ stopId: next.id, distanceKm: km });
+      total += km;
+      ordered.push(next.id);
+      current = next;
+    }
+    const back = Math.round(distanceKm(current, request.depot) * 100) / 100;
+    return { orderedStopIds: ordered, droppedStopIds: dropped, totalDistanceKm: Math.round((total + back) * 100) / 100, legs, returnDistanceKm: back, solver: 'FAKE' };
+  }
+}
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', {
   modulusLength: 2048,
@@ -59,6 +112,7 @@ describe('Şube ve Kurye servisi (uçtan uca)', () => {
   let operations: OperationsService;
   const http = () => request(app.getHttpServer());
 
+  const planner = new FakeRoutePlanner();
   const adminToken = tokenFor(randomUUID(), 'admin');
   const customerToken = tokenFor(randomUUID(), 'customer');
   const istStaffId = randomUUID();
@@ -143,7 +197,10 @@ describe('Şube ve Kurye servisi (uçtan uca)', () => {
         DispatchModule,
       ],
       providers: [...authProviders(() => publicKey)],
-    }).compile();
+    })
+      .overrideProvider(ROUTE_PLANNER)
+      .useValue(planner)
+      .compile();
     app = moduleRef.createNestApplication({ logger: false });
     configureApp(app, { serviceName: 'dispatch', description: 'test' });
     await app.init();
@@ -424,6 +481,148 @@ describe('Şube ve Kurye servisi (uçtan uca)', () => {
       await deliverToAnkara(trackingNumber);
       const response = await post('/api/dispatch/handovers', ist, { trackingNumber, idName: 'Mehmet Demir' }).expect(409);
       expect(response.body.code).toBe('NOT_AT_THIS_BRANCH');
+    });
+  });
+
+  describe('rota optimizasyonu', () => {
+    const readyForRoute = async (district: string, addressLine: string) => {
+      const { shipmentId, trackingNumber } = await newParcel();
+      await dataSource
+        .getRepository(Parcel)
+        .update({ trackingNumber }, { recipient: { ...party('Ankara', 'Mehmet Demir'), district, addressLine } });
+      await deliverToAnkara(trackingNumber);
+      const assigned = await post('/api/dispatch/assignments', ank, { courierId, trackingNumbers: [trackingNumber] }).expect(200);
+      expect(assigned.body.skipped).toEqual([]);
+      return { shipmentId, trackingNumber, taskId: assigned.body.assigned[0].id as string };
+    };
+
+    const finishAll = async () => {
+      const tasks = (await get('/api/courier/tasks', courier).expect(200)).body as { id: string; status: string }[];
+      if (tasks.some((task) => task.status === 'ASSIGNED')) await post('/api/courier/tasks/start', courier).expect(200);
+      for (const task of tasks) {
+        await post(`/api/courier/tasks/${task.id}/deliver`, courier, { receivedBy: 'Fatma Demir', relationship: 'FAMILY_MEMBER' }).expect(200);
+      }
+    };
+
+    beforeEach(async () => {
+      planner.failing = false;
+      planner.roads = 'ROAD';
+      planner.calls = [];
+      planner.pathCalls = [];
+      await finishAll();
+    });
+
+    it('görevleri Rota servisinin sırasıyla kaydeder; liste ve dağıtım olayı bu sırayı taşır', async () => {
+      const first = await readyForRoute('Çankaya', 'Tunalı Hilmi Cad. No: 10');
+      const second = await readyForRoute('Keçiören', 'Fatih Cad. No: 4');
+      const third = await readyForRoute('Yenimahalle', 'İstasyon Sok. No: 7');
+
+      const route = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+      expect(route.optimized).toBe(true);
+      expect(route.solver).toBe('FAKE');
+      expect(route.stops.map((stop: { sequence: number }) => stop.sequence)).toEqual([1, 2, 3]);
+      expect(new Set(route.stops.map((stop: { taskId: string }) => stop.taskId))).toEqual(new Set([first.taskId, second.taskId, third.taskId]));
+      expect(route.totalDistanceKm).toBeGreaterThan(0);
+      expect(route.depot).toMatchObject({ name: 'Çankaya' });
+      for (const stop of route.stops) {
+        expect(stop.lat).toBeGreaterThan(39);
+        expect(stop.lat).toBeLessThan(41);
+      }
+      // Rota servisine şubenin konumu, araç kapasitesi ve her durağın hacmi gönderilir.
+      expect(planner.calls).toHaveLength(1);
+      expect(planner.calls[0].vehicleCapacity).toBe(20);
+      expect(planner.calls[0].stops).toHaveLength(3);
+
+      const tasks = (await get('/api/courier/tasks', courier).expect(200)).body as { id: string; routeSequence: number }[];
+      expect(tasks.map((task) => task.routeSequence)).toEqual([1, 2, 3]);
+      expect(tasks.map((task) => task.id)).toEqual(route.stops.map((stop: { taskId: string }) => stop.taskId));
+
+      await post('/api/courier/tasks/start', courier).expect(200);
+      const events = await dataSource.getRepository(OutboxMessage).find({ where: { eventType: EVENTS.ShipmentOutForDelivery }, order: { createdAt: 'DESC' }, take: 3 });
+      const payloads = events.map((row) => row.envelope.payload as Record<string, any>);
+      expect(payloads.map((payload) => payload.routeSequence).sort()).toEqual([1, 2, 3]);
+      for (const payload of payloads) {
+        expect(payload.customerId).toEqual(expect.any(String));
+        expect(payload.destination.lat).toEqual(expect.any(Number));
+        expect(payload.depot.lat).toEqual(expect.any(Number));
+        expect(payload.courierId).toBe(courierId);
+      }
+    });
+
+    it('yol çizgisini ve karayoluna göre mesafeleri döner', async () => {
+      await readyForRoute('Çankaya', 'Yol Sok. No: 1');
+      await readyForRoute('Keçiören', 'Yol Sok. No: 2');
+      const route = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+      // Yol servisine depo, sıralı duraklar ve dönüş için depo gönderilir.
+      expect(planner.pathCalls).toHaveLength(1);
+      expect(planner.pathCalls[0]).toHaveLength(4);
+      expect(planner.pathCalls[0][0]).toEqual(planner.pathCalls[0][3]);
+      expect(route.pathSource).toBe('ROAD');
+      expect(route.geometry.length).toBeGreaterThan(4);
+      expect(route.geometry[0]).toEqual([route.depot.lat, route.depot.lng]);
+      expect(route.stops.map((stop: { distanceFromPreviousKm: number }) => stop.distanceFromPreviousKm)).toEqual([1.5, 1.5]);
+      expect(route.returnDistanceKm).toBe(1.5);
+      expect(route.totalDistanceKm).toBe(4.5);
+    });
+
+    it('yol servisi düz çizgi dönerse optimizasyon mesafeleri korunur ve kaynak bildirilir', async () => {
+      await readyForRoute('Çankaya', 'Düz Sok. No: 1');
+      planner.roads = 'STRAIGHT';
+      const route = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+      expect(route.optimized).toBe(true);
+      expect(route.pathSource).toBe('STRAIGHT');
+      expect(route.geometry).toHaveLength(3);
+      expect(route.totalDistanceKm).toBeGreaterThan(0);
+    });
+
+    it('yol çizgisi alınamazsa sıralama yine de döner, çizgi boştur', async () => {
+      await readyForRoute('Çankaya', 'Kopuk Sok. No: 1');
+      planner.roads = 'FAILING';
+      const route = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+      expect(route.optimized).toBe(true);
+      expect(route.geometry).toBeNull();
+      expect(route.pathSource).toBeNull();
+      expect(route.stops).toHaveLength(1);
+    });
+
+    it('Rota servisi yanıt vermezse liste atama sırasıyla gelir ve dağıtım engellenmez', async () => {
+      const first = await readyForRoute('Çankaya', 'Kızılay Mah. No: 1');
+      const second = await readyForRoute('Çankaya', 'Kızılay Mah. No: 2');
+      planner.failing = true;
+      const route = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+      expect(route.optimized).toBe(false);
+      expect(route.solver).toBeNull();
+      expect(route.message).toContain('Rota hesaplanamadı');
+      expect(route.stops.map((stop: { taskId: string }) => stop.taskId)).toEqual([first.taskId, second.taskId]);
+      expect(route.totalDistanceKm).toBeGreaterThan(0);
+
+      const started = await post('/api/courier/tasks/start', courier).expect(200);
+      expect(started.body).toHaveLength(2);
+      expect(started.body.every((task: { routeSequence: number | null }) => task.routeSequence === null)).toBe(true);
+    });
+
+    it('kapasiteye sığmayan görev sıraya alınmaz ve ayrıca bildirilir', async () => {
+      await readyForRoute('Çankaya', 'Bir Sok. No: 1');
+      await readyForRoute('Çankaya', 'İki Sok. No: 2');
+      // Araç kapasitesini Rota servisinin gördüğü kadar daraltmak için sahte yalnızca isteği değiştirir.
+      const original = planner.optimize.bind(planner);
+      planner.optimize = (request) => original({ ...request, vehicleCapacity: 2 });
+      try {
+        const route = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+        expect(route.stops).toHaveLength(1);
+        expect(route.unscheduled).toHaveLength(1);
+        expect(route.message).toContain('kapasitesine sığmadığı');
+      } finally {
+        planner.optimize = original;
+      }
+    });
+
+    it('görevi olmayan kurye için boş rota döner; başka roller erişemez', async () => {
+      const route = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+      expect(route.stops).toEqual([]);
+      expect(route.optimized).toBe(true);
+      await post('/api/courier/tasks/route', ank).expect(403);
+      await post('/api/courier/tasks/route', customerToken).expect(403);
     });
   });
 });

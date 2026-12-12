@@ -5,7 +5,7 @@ firmasının süreçlerini yöneten, mikroservis mimarili bir sistemdir.
 
 ## Teknolojiler
 
-- **Servisler:** TypeScript, NestJS (Python FastAPI ile Rota servisi planlı)
+- **Servisler:** TypeScript, NestJS; Rota servisi Python (FastAPI, OR-Tools)
 - **Arayüz:** React, Vite
 - **Veri:** PostgreSQL (servis başına ayrı veritabanı), MongoDB, Redis
 - **Mesajlaşma:** Apache Kafka (Transactional Outbox ve Inbox ile)
@@ -21,7 +21,12 @@ firmasının süreçlerini yöneten, mikroservis mimarili bir sistemdir.
 | Fiyat ve Ödeme | Hazır |
 | Şube ve Kurye | Hazır |
 | Takip | Hazır |
-| Bildirim, Canlı Konum, Rota | Planlı |
+| Bildirim (e-posta ve SMS simülasyonu) | Hazır |
+| Canlı Konum (Redis, WebSocket) | Hazır |
+| Rota (Python, OR-Tools) | Hazır |
+
+Kurye konumlarını üreten bir simülatör (`simulators/courier-location-simulator`) ve ödeme sağlayıcısı
+simülatörü de Compose ile birlikte çalışır.
 
 ## Çalıştırma
 
@@ -34,7 +39,10 @@ node scripts/seed-demo.mjs        # demo şube ve hesaplarını kurar
 node scripts/smoke-test.mjs       # uçtan uca denemeyi çalıştırır
 ```
 
-Ardından web arayüzü http://localhost:3000 adresinde açılır. Herkese açık gönderi takibi
+Ardından web arayüzü http://localhost:3000 adresinde açılır. Gönderilen e-postalar
+http://localhost:8025 (Mailpit) adresinde görünür; yönetici hesabıyla **Yönetim → Canlı harita** ve
+**Yönetim → Bildirimler** sayfaları açılır. Gateway yapılandırması (`gateway/kong.template.yml`)
+değiştiğinde `docker compose restart kong` komutu gerekir. Herkese açık gönderi takibi
 `/takip` sayfasındadır. Demo hesapları, test kartları, API adresleri ve mimari ayrıntıları
 için [docs/GELISTIRME.md](docs/GELISTIRME.md) dosyasına bakın.
 

@@ -149,6 +149,10 @@ services:
         condition: service_healthy
       tracking-service:
         condition: service_healthy
+      notification-service:
+        condition: service_healthy
+      live-location-service:
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "kong", "health"]
       interval: 10s
@@ -218,8 +222,11 @@ services:
       JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
       DELIVERY_MAX_ATTEMPTS: ${DELIVERY_MAX_ATTEMPTS:-2}
       BRANCH_HOLD_DAYS: ${BRANCH_HOLD_DAYS:-3}
+      ROUTE_SERVICE_URL: http://route-service:3000
+      ROUTE_TIMEOUT_MS: ${ROUTE_TIMEOUT_MS:-4000}
     secrets:
       - jwt_public_key
+    # Rota servisi zorunlu bir bağımlılık değildir: kapalıyken liste atama sırasıyla gösterilir (UC-04).
     depends_on: *service-depends
     healthcheck: *service-healthcheck
 
@@ -245,7 +252,78 @@ services:
         condition: service_completed_successfully
     healthcheck: *service-healthcheck
 
+  notification-service:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    environment:
+      DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      KAFKA_BROKERS: kafka:9092
+      JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      MAIL_FROM: KargoIz <bildirim@kargoiz.local>
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:3000}
+    secrets:
+      - jwt_public_key
+    # Mailpit zorunlu bağımlılık değildir: e-posta sunucusu kapalıyken bildirimler birikir, açılınca gönderilir.
+    depends_on: *service-depends
+    healthcheck: *service-healthcheck
+
+  live-location-service:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: services/live-location-service/Dockerfile
+    environment:
+      REDIS_HOST: redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?}
+      KAFKA_BROKERS: kafka:9092
+      JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
+      LIVE_LINK_SECRET: ${LIVE_LINK_SECRET:?.env dosyasını node scripts/setup.mjs ile güncelleyin}
+      LIVE_LINK_TTL_HOURS: ${LIVE_LINK_TTL_HOURS:-12}
+    secrets:
+      - jwt_public_key
+    depends_on:
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck: *service-healthcheck
+
+  route-service:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: services/route-service/Dockerfile
+    # Yalnızca Şube ve Kurye servisi ile kurye simülatörü çağırır; Gateway'de dış yolu yoktur.
+    environment:
+      # Karayolu çizgisi için OSRM sunucusu. Varsayılan herkese açık demo sunucudur (yalnızca geliştirme için);
+      # boş bırakılırsa rota düz çizgiyle çizilir.
+      OSRM_URL: ${OSRM_URL-https://router.project-osrm.org}
+      OSRM_TIMEOUT_SECONDS: ${OSRM_TIMEOUT_SECONDS:-3}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:3000/health/ready', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
   # ---------------------------------------------------------------- Simülasyon
+  courier-location-simulator:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: simulators/courier-location-simulator/Dockerfile
+    environment:
+      KAFKA_BROKERS: kafka:9092
+      SIM_SPEED_FACTOR: ${SIM_SPEED_FACTOR:-8}
+      ROUTE_SERVICE_URL: http://route-service:3000
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+
   payment-provider-mock:
     <<: *restart
     build:
@@ -263,6 +341,11 @@ services:
     build:
       context: .
       dockerfile: web/Dockerfile
+      args:
+        # GELİŞTİRME ARACI: giriş ekranındaki hızlı giriş butonları. Nihai sürümde .env içinde DEV_QUICK_LOGIN=false yapın.
+        VITE_DEV_QUICK_LOGIN: ${DEV_QUICK_LOGIN:-true}
+        VITE_DEV_ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@kargo.local}
+        VITE_DEV_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     ports:
       - "3000:80" # http://localhost:3000
     depends_on:

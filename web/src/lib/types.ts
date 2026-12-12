@@ -164,6 +164,10 @@ export interface TaskView {
   assignedAt: string;
   startedAt: string | null;
   finishedAt: string | null;
+  /** Rota sırası (1'den başlar); rota henüz hesaplanmadıysa null. */
+  routeSequence: number | null;
+  /** Teslimat adresinin harita konumu. */
+  location: LatLng;
 }
 
 export interface AssignmentResult {
@@ -188,4 +192,97 @@ export interface TrackingView {
   recipientMasked?: string;
   updatedAt: string;
   events: { occurredAt: string; title: string; description?: string; location?: string }[];
+}
+
+// ---------------------------------------------------------------- Rota (Şube ve Kurye servisi)
+
+export interface RouteStop {
+  taskId: string;
+  trackingNumber: string;
+  status: TaskView['status'];
+  sequence: number;
+  recipientName: string;
+  district: string;
+  addressLine: string;
+  desi: number;
+  lat: number;
+  lng: number;
+  distanceFromPreviousKm: number;
+}
+
+export interface RouteView {
+  /** false ise Rota servisine ulaşılamadı; liste atama sırasıyla gösterilir. */
+  optimized: boolean;
+  solver: string | null;
+  depot: { name: string; lat: number; lng: number };
+  stops: RouteStop[];
+  totalDistanceKm: number;
+  returnDistanceKm: number;
+  /** Depodan çıkıp duraklardan geçerek depoya dönen yol, [enlem, boylam] çiftleri. null: hesaplanamadı. */
+  geometry: [number, number][] | null;
+  /** ROAD: karayolu; STRAIGHT: kuş uçuşu; null: yol çizgisi alınamadı. */
+  pathSource: 'ROAD' | 'STRAIGHT' | null;
+  unscheduled: { taskId: string; trackingNumber: string; desi: number }[];
+  message: string | null;
+}
+
+// ---------------------------------------------------------------- Canlı Konum servisi
+
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+export type LinkStatus = 'ACTIVE' | 'DELIVERED' | 'FAILED' | 'RETURNING';
+
+export interface LiveLocation extends LatLng {
+  speedKmh: number | null;
+  at: string;
+}
+
+export interface LiveView {
+  trackingNumber: string;
+  status: LinkStatus;
+  courierName: string;
+  destination: LatLng | null;
+  location: LiveLocation | null;
+  stale: boolean;
+  lastSeenAt: string | null;
+  expiresAt: string;
+  closedAt: string | null;
+}
+
+export interface LiveStop {
+  shipmentId: string;
+  trackingNumber: string;
+  destination: LatLng | null;
+  sequence: number | null;
+}
+
+export interface CourierOverview {
+  courierId: string;
+  courierName: string;
+  branchName: string | null;
+  location: LiveLocation | null;
+  stale: boolean;
+  lastSeenAt: string | null;
+  stops: LiveStop[];
+}
+
+// ---------------------------------------------------------------- Bildirim servisi
+
+export interface NotificationRecord {
+  id: string;
+  kind: string;
+  channel: 'EMAIL' | 'SMS';
+  audience: 'USER' | 'SENDER' | 'RECIPIENT';
+  status: 'PENDING' | 'SENT' | 'FAILED';
+  recipient: string | null;
+  subject: string | null;
+  body: string | null;
+  trackingNumber: string | null;
+  attempts: number;
+  lastError: string | null;
+  createdAt: string;
+  sentAt: string | null;
 }

@@ -19,6 +19,9 @@ type TokenProvider = {
 
 let tokens: TokenProvider = { accessToken: () => null, refresh: async () => false };
 
+/** WebSocket aboneliği gibi fetch dışı kanallar için güncel erişim belirteci. */
+export const currentAccessToken = (): string | null => tokens.accessToken();
+
 export function connectAuth(provider: TokenProvider): void {
   tokens = provider;
 }
