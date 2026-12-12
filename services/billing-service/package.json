@@ -1,0 +1,56 @@
+{
+  "name": "@kargo/billing-service",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fiyatlandırma ve Ödeme servisi: tarife, ücret teklifi, ödeme, iade",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/main.js",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@kargo/platform": "*",
+    "@nestjs/common": "11.2.12",
+    "@nestjs/core": "11.2.12",
+    "@nestjs/platform-express": "11.2.12",
+    "@nestjs/swagger": "11.4.8",
+    "@nestjs/typeorm": "11.0.3",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.15.1",
+    "nestjs-pino": "5.3.2",
+    "pg": "8.23.1",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "typeorm": "0.3.31"
+  },
+  "devDependencies": {
+    "@nestjs/testing": "11.2.12",
+    "@types/jsonwebtoken": "9.0.10",
+    "@types/supertest": "7.2.1",
+    "jsonwebtoken": "9.0.3",
+    "pg-mem": "3.0.14",
+    "supertest": "7.3.2"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/src",
+      "<rootDir>/test"
+    ],
+    "transform": {
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": "tsconfig.json",
+          "diagnostics": {
+            "ignoreCodes": [
+              151002
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,50 @@
+# Bağımlılıklar ve derleme çıktıları
+node_modules/
+dist/
+build/
+coverage/
+test-results/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Ortam değişkenleri ve gizli bilgiler (şablon .env.example depoda kalır)
+.env
+.env.*
+!.env.example
+secrets/*
+!secrets/README.md
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editör ve işletim sistemi
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Loglar ve geçici dosyalar
+*.log
+npm-debug.log*
+*.tmp
+*.bak
+
+# Yük testi çıktıları (betikler depoda kalır, sonuç dosyaları kalmaz)
+load-tests/results/
+*.k6.json
+
+# Büyük teslim dosyaları: video ve arşivler (GitHub 100 MB sınırı)
+*.mp4
+*.mov
+*.mkv
+*.zip
+*.7z
+*.rar

@@ -1,0 +1,33 @@
+{
+  "name": "kargo-takip",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mikroservis mimarisiyle kargo takip sistemi (BLM5126 İleri Yazılım Mimarisi dönem projesi)",
+  "workspaces": [
+    "packages/platform",
+    "services/identity-service",
+    "services/billing-service",
+    "services/shipment-service",
+    "services/dispatch-service",
+    "services/tracking-service",
+    "web"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "test": "npm test --workspaces --if-present"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "@types/jest": "30.0.0",
+    "@types/node": "22.20.8",
+    "jest": "30.5.2",
+    "ts-jest": "29.4.15",
+    "typescript": "6.0.3"
+  },
+  "overrides": {
+    "@nestjs/common": "11.2.12",
+    "@nestjs/core": "11.2.12"
+  }
+}

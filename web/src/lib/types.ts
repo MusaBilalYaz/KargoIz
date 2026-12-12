@@ -1,0 +1,191 @@
+export type Role = 'customer' | 'staff' | 'courier' | 'admin';
+
+export interface User {
+  id: string;
+  email: string;
+  fullName: string;
+  phone: string | null;
+  role: Role;
+}
+
+export interface AuthResult {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  user: User;
+}
+
+export interface Province {
+  name: string;
+  region: string;
+}
+
+export interface Quote {
+  quoteId: string;
+  originCity: string;
+  destinationCity: string;
+  zone: 'SEHIR_ICI' | 'BOLGE_ICI' | 'BOLGELER_ARASI';
+  weightKg: number;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  desi: number;
+  chargeableWeight: number;
+  netAmount: number;
+  vatAmount: number;
+  totalAmount: number;
+  expiresAt: string;
+  expired: boolean;
+}
+
+export interface Party {
+  name: string;
+  phone: string;
+  email?: string;
+  city: string;
+  district: string;
+  addressLine: string;
+}
+
+export type ShipmentStatus =
+  | 'PENDING_PAYMENT'
+  | 'CREATED'
+  | 'ACCEPTED_AT_BRANCH'
+  | 'IN_TRANSIT'
+  | 'AT_HUB'
+  | 'AT_DESTINATION_BRANCH'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'DELIVERY_FAILED'
+  | 'RETURNING'
+  | 'RETURNED_TO_SENDER'
+  | 'CANCELLED';
+
+export interface Shipment {
+  id: string;
+  trackingNumber: string | null;
+  status: ShipmentStatus;
+  statusLabel: string;
+  sender: Party;
+  recipient: Party;
+  originCity: string;
+  destinationCity: string;
+  parcel: { weightKg: number; lengthCm: number; widthCm: number; heightCm: number; desi: number };
+  price: { net: number; vat: number; total: number };
+  paymentDeadline: string;
+  paymentAttemptsUsed: number;
+  dropOffDeadline: string | null;
+  cancelReason: string | null;
+  history: { status: ShipmentStatus; label: string; at: string; note?: string }[];
+  createdAt: string;
+}
+
+export interface Payment {
+  shipmentId: string;
+  status: 'PENDING' | 'PROCESSING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'REFUNDED';
+  amount: number;
+  attemptsUsed: number;
+  attemptsLeft: number;
+  deadline: string;
+  cardLast4: string | null;
+}
+
+// ---------------------------------------------------------------- Şube ve Kurye servisi
+
+export interface Branch {
+  id: string;
+  code: string;
+  name: string;
+  type: 'BRANCH' | 'HUB';
+  city: string;
+  address: string;
+  active: boolean;
+}
+
+export interface StaffMember {
+  userId: string;
+  fullName: string;
+  branchId: string;
+}
+
+export interface Courier extends StaffMember {
+  id: string;
+  capacityDesi: number;
+  active: boolean;
+}
+
+export interface MeView {
+  role: 'staff' | 'courier';
+  fullName: string;
+  branch: Branch;
+  courierId?: string;
+  capacityDesi?: number;
+}
+
+export type ParcelAction = 'ACCEPT' | 'DEPART' | 'ARRIVE' | 'ASSIGN' | 'HANDOVER';
+
+export interface Measurements {
+  weightKg: number;
+  lengthCm: number;
+  widthCm: number;
+  heightCm: number;
+  desi: number;
+  chargeableWeight: number;
+}
+
+export interface ParcelView {
+  shipmentId: string;
+  trackingNumber: string;
+  status: ShipmentStatus;
+  statusLabel: string;
+  originCity: string;
+  destinationCity: string;
+  sender: Party;
+  recipient: Party;
+  declared: Measurements;
+  measured: Measurements | null;
+  paidAmount: number;
+  currentBranchId: string | null;
+  currentBranchName: string | null;
+  deliveryAttempts: number;
+  heldSince: string | null;
+  holdDeadline: string | null;
+  actions: ParcelAction[];
+}
+
+export interface TaskView {
+  id: string;
+  shipmentId: string;
+  trackingNumber: string;
+  status: 'ASSIGNED' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'FAILED' | 'CANCELLED';
+  attemptNumber: number;
+  recipient: Pick<Party, 'name' | 'phone' | 'city' | 'district' | 'addressLine'>;
+  desi: number;
+  assignedAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface AssignmentResult {
+  assigned: TaskView[];
+  skipped: { trackingNumber: string; code: string; message: string }[];
+}
+
+export interface AcceptanceResult {
+  parcel: ParcelView;
+  additionalChargeRequired: boolean;
+}
+
+// ---------------------------------------------------------------- Takip servisi (herkese açık)
+
+export interface TrackingView {
+  trackingNumber: string;
+  status: Exclude<ShipmentStatus, 'PENDING_PAYMENT'>;
+  statusLabel: string;
+  originCity: string;
+  destinationCity: string;
+  senderMasked?: string;
+  recipientMasked?: string;
+  updatedAt: string;
+  events: { occurredAt: string; title: string; description?: string; location?: string }[];
+}

@@ -1,0 +1,11 @@
+**/node_modules
+**/dist
+**/coverage
+**/*.tsbuildinfo
+.env
+secrets
+.git
+docs
+load-tests
+**/__pycache__
+**/.venv

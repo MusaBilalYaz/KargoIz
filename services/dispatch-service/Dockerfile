@@ -1,0 +1,26 @@
+# Derleme bağlamı depo köküdür: docker compose build dispatch-service
+# 1. aşama: platform paketi ve servis TypeScript'ten derlenir
+FROM node:22-alpine AS build
+WORKDIR /repo
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY packages/platform/package.json packages/platform/
+COPY services/dispatch-service/package.json services/dispatch-service/
+RUN npm ci -w @kargo/platform -w @kargo/dispatch-service --include-workspace-root --no-audit --no-fund
+COPY packages/platform packages/platform
+COPY services/dispatch-service services/dispatch-service
+RUN npm run build -w @kargo/platform && npm run build -w @kargo/dispatch-service
+
+# 2. aşama: yalnızca çalışma zamanı bağımlılıkları ve derlenmiş kod
+FROM node:22-alpine
+ENV NODE_ENV=production
+WORKDIR /repo
+COPY package.json package-lock.json ./
+COPY packages/platform/package.json packages/platform/
+COPY services/dispatch-service/package.json services/dispatch-service/
+RUN npm ci -w @kargo/platform -w @kargo/dispatch-service --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY --from=build /repo/packages/platform/dist packages/platform/dist
+COPY --from=build /repo/services/dispatch-service/dist services/dispatch-service/dist
+USER node
+WORKDIR /repo/services/dispatch-service
+EXPOSE 3000
+CMD ["node", "dist/main.js"]

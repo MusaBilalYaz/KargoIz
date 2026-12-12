@@ -1,0 +1,127 @@
+# Kong bildirimsel yapılandırması (veritabanısız mod, rapor 7.2 ve 7.6).
+# __JWT_PUBLIC_KEY__ satırı konteyner açılırken gateway/start.sh tarafından
+# secrets/jwt-public.pem içeriğiyle değiştirilir; anahtar depoya yazılmaz.
+_format_version: "3.0"
+_transform: true
+
+services:
+  # ------------------------------------------------------------ Kimlik servisi
+  - name: identity-service
+    url: http://identity-service:3000
+    routes:
+      - name: auth-public
+        paths: ["/api/auth/register", "/api/auth/login", "/api/auth/refresh"]
+        strip_path: false
+        plugins:
+          # Kaba kuvvet şifre denemelerine karşı IP başına sınır
+          - name: rate-limiting
+            config: { minute: 20, policy: local, limit_by: ip }
+      - name: auth-protected
+        paths: ["/api/auth/logout", "/api/users"]
+        strip_path: false
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify: [exp]
+              header_names: [authorization]
+              uri_param_names: [access_token]
+      - name: identity-docs
+        paths: ["/docs/identity"]
+        strip_path: false
+
+  # ------------------------------------------------------------ Fiyat ve Ödeme servisi
+  - name: billing-service
+    url: http://billing-service:3000
+    routes:
+      - name: quotes-public
+        paths: ["/api/quotes"]
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config: { minute: 60, policy: local, limit_by: ip }
+      - name: billing-protected
+        paths: ["/api/payments", "/api/tariffs"]
+        strip_path: false
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify: [exp]
+              header_names: [authorization]
+              uri_param_names: [access_token]
+      - name: billing-docs
+        paths: ["/docs/billing"]
+        strip_path: false
+
+  # ------------------------------------------------------------ Gönderi servisi
+  - name: shipment-service
+    url: http://shipment-service:3000
+    routes:
+      - name: shipments
+        paths: ["/api/shipments"]
+        strip_path: false
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify: [exp]
+              header_names: [authorization]
+              uri_param_names: [access_token]
+      - name: shipment-docs
+        paths: ["/docs/shipment"]
+        strip_path: false
+
+  # ------------------------------------------------------------ Şube ve Kurye servisi
+  - name: dispatch-service
+    url: http://dispatch-service:3000
+    routes:
+      - name: dispatch-protected
+        paths: ["/api/branches", "/api/staff-members", "/api/couriers", "/api/courier", "/api/dispatch"]
+        strip_path: false
+        plugins:
+          - name: jwt
+            config:
+              key_claim_name: iss
+              claims_to_verify: [exp]
+              header_names: [authorization]
+              uri_param_names: [access_token]
+      - name: dispatch-docs
+        paths: ["/docs/dispatch"]
+        strip_path: false
+
+  # ------------------------------------------------------------ Takip servisi
+  - name: tracking-service
+    url: http://tracking-service:3000
+    routes:
+      - name: tracking-public
+        paths: ["/api/tracking"]
+        strip_path: false
+        plugins:
+          # Herkese açık sorgu: takip numarası tahmin denemelerine karşı IP başına sınır
+          - name: rate-limiting
+            config: { minute: 60, policy: local, limit_by: ip }
+      - name: tracking-docs
+        paths: ["/docs/tracking"]
+        strip_path: false
+
+# Belirteçleri imzalayan taraf: iss = kargo-identity. Kong yalnızca açık anahtarı bilir.
+consumers:
+  - username: kargo-identity
+    jwt_secrets:
+      - key: kargo-identity
+        algorithm: RS256
+        rsa_public_key: |
+          __JWT_PUBLIC_KEY__
+
+plugins:
+  # Her isteğe X-Request-Id verir; servis logları ve hata yanıtları bu kimliği taşır
+  - name: correlation-id
+    config: { header_name: X-Request-Id, generator: uuid, echo_downstream: true }
+  - name: cors
+    config:
+      origins: ["http://localhost:3000"]
+      methods: [GET, POST, PUT, DELETE, OPTIONS]
+      headers: [Authorization, Content-Type, Idempotency-Key, X-Request-Id]
+      exposed_headers: [X-Request-Id]
+      max_age: 3600

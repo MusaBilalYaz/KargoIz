@@ -1,0 +1,53 @@
+{
+  "name": "@kargo/platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Servislerin paylaştığı teknik altyapı kodu: olay zarfı, outbox, inbox, Kafka tüketicisi, dayanıklılık, kimlik doğrulama, hata biçimi, log ve sağlık kontrolü. Alan modeli içermez.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "jest"
+  },
+  "dependencies": {
+    "@nestjs/common": "11.2.12",
+    "@nestjs/core": "11.2.12",
+    "@nestjs/swagger": "11.4.8",
+    "class-transformer": "0.5.1",
+    "class-validator": "0.15.1",
+    "jsonwebtoken": "9.0.3",
+    "kafkajs": "2.2.4",
+    "nestjs-pino": "5.3.2",
+    "pino": "10.4.0",
+    "pino-http": "11.0.0",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "typeorm": "0.3.31"
+  },
+  "devDependencies": {
+    "@types/jsonwebtoken": "9.0.10"
+  },
+  "jest": {
+    "preset": "ts-jest",
+    "testEnvironment": "node",
+    "roots": [
+      "<rootDir>/src"
+    ],
+    "transform": {
+      "^.+\\.ts$": [
+        "ts-jest",
+        {
+          "tsconfig": "tsconfig.json",
+          "diagnostics": {
+            "ignoreCodes": [
+              151002
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,386 @@
+/* ------------------------------------------------------------------ Tasarım katmanı (aydınlık tema)
+   Beyaz ağırlıklı, nötr gri tonlu; vurgu rengi sarı. Renkler <html data-theme="light|dark"> ile seçilir,
+   karanlık tema dark.css içindedir ve bu dosyadaki değişkenleri geçersiz kılar. */
+[data-theme] {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --ink: #14181f;
+  --ink-soft: #4d5565;
+  --ink-faint: #626a78;
+  --line: #e3e6eb;
+  --line-strong: #c9ced7;
+  --signal: #ffc72c;
+  --route: #222730;
+  --route-wash: #eef0f3;
+  --radius: 16px;
+  --radius-sm: 10px;
+  --band: #ffffff;
+  --band-art: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='260' viewBox='0 0 640 260' fill='none'%3E%3Cpath d='M-20 190 C 90 190 110 60 220 80 S 380 210 470 130 S 600 40 680 70' stroke='%2314181f' stroke-opacity='.14' stroke-width='2' stroke-dasharray='3 9' stroke-linecap='round'/%3E%3Ccircle cx='220' cy='80' r='6' fill='%23ffc72c'/%3E%3Ccircle cx='470' cy='130' r='6' fill='%2314181f' fill-opacity='.35'/%3E%3Ccircle cx='60' cy='186' r='4' fill='%2314181f' fill-opacity='.2'/%3E%3C/svg%3E");
+  --band-edge: var(--line);
+  --band-hole: #ffffff;
+  --on-band: var(--ink);
+  --on-band-soft: var(--ink-soft);
+  --band-link: var(--ink-soft);
+  --band-btn: var(--route);
+  --band-btn-ink: #ffffff;
+  --band-btn-hover: #000000;
+  --band-ghost-border: var(--line-strong);
+  --band-ghost-hover: var(--route-wash);
+  --band-notice: var(--route-wash);
+  --topbar-bg: #14181f;
+  --topbar-line: #14181f;
+  --tds-lock: #14181f;
+  --lift: 0 10px 28px -16px rgba(20, 24, 31, 0.28);
+}
+
+[data-theme] body {
+  background: var(--bg);
+}
+
+/* --- Üst çubuk */
+[data-theme] .topbar {
+  background: var(--topbar-bg);
+  border-bottom: 1px solid var(--topbar-line);
+}
+
+[data-theme] .topnav a[aria-current='page'] {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* Nasıl çalışır: üç renkli kart */
+[data-theme] .steps {
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 40px;
+  gap: 20px;
+}
+
+[data-theme] .steps li {
+  padding: 28px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--lift);
+}
+
+[data-theme] .steps li::before {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 18px;
+  border-radius: 14px;
+  font-size: var(--step-2);
+  color: #fff;
+  background: var(--route);
+}
+
+[data-theme] .steps li:nth-child(2)::before {
+  background: var(--signal);
+  color: var(--ink);
+}
+
+[data-theme] .steps li:nth-child(3)::before {
+  background: #17a36a;
+}
+
+/* --- Bant: sayfa başlığı ve ana sayfa tanıtımı tam genişlikte, rota desenli */
+[data-theme] main {
+  padding-top: 0;
+}
+
+[data-theme] .page-head,
+[data-theme] .hero {
+  position: relative;
+  isolation: isolate;
+  clip-path: inset(0 calc(50% - 50vw));
+  color: var(--on-band);
+}
+
+[data-theme] .page-head::before,
+[data-theme] .hero::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 50vw);
+  z-index: -1;
+  background:
+    var(--band-art) right -40px top 0 / 640px 260px no-repeat,
+    var(--band);
+  box-shadow: inset 0 -1px 0 var(--band-edge);
+}
+
+[data-theme] .page-head {
+  align-items: center;
+  margin-bottom: 36px;
+  padding: 44px 0 52px;
+}
+
+[data-theme] .page-head h1 {
+  color: var(--on-band);
+}
+
+[data-theme] .page-head .muted,
+[data-theme] .hero__copy p {
+  color: var(--on-band-soft);
+}
+
+[data-theme] .backlink {
+  color: var(--band-link);
+}
+
+[data-theme] .page-head .btn,
+[data-theme] .hero__actions .btn:not(.btn--ghost) {
+  background: var(--band-btn);
+  border-color: var(--band-btn);
+  color: var(--band-btn-ink);
+}
+
+[data-theme] .page-head .btn:hover,
+[data-theme] .hero__actions .btn:not(.btn--ghost):hover {
+  background: var(--band-btn-hover);
+  border-color: var(--band-btn-hover);
+}
+
+/* --- Ana sayfa */
+[data-theme] .hero {
+  padding: 56px 0 72px;
+  margin-bottom: 8px;
+}
+
+[data-theme] .hero__copy {
+  padding-top: 8px;
+}
+
+[data-theme] .hero__copy h1 {
+  color: var(--on-band);
+}
+
+[data-theme] .hero__actions .btn--ghost {
+  background: transparent;
+  border-color: var(--band-ghost-border);
+  color: var(--on-band);
+}
+
+[data-theme] .hero__actions .btn--ghost:hover {
+  background: var(--band-ghost-hover);
+}
+
+[data-theme] .hero .notice {
+  background: var(--band-notice);
+  border-color: var(--signal);
+  color: var(--on-band);
+}
+
+[data-theme] .hero .label__perforation::before,
+[data-theme] .hero .label__perforation::after {
+  background: var(--band-hole);
+}
+
+/* --- Kimlik doğrulama: kart bandın üzerine biner */
+[data-theme] .page-head + .auth {
+  margin-top: -100px;
+  padding-top: 0;
+  position: relative;
+}
+
+[data-theme] .page-head:has(+ .auth) {
+  padding-bottom: 130px;
+  margin-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  /* Dar ekranda rota deseni başlığın üstüne bindiği için kapatılır */
+  [data-theme] .page-head::before,
+  [data-theme] .hero::before {
+    background: var(--band);
+  }
+}
+
+@media (max-width: 900px) {
+  [data-theme] .hero {
+    padding: 36px 0 48px;
+  }
+}
+
+/* --- Kartlar, etiket, paneller */
+[data-theme] .panel {
+  border: 0;
+  box-shadow: var(--lift);
+}
+
+[data-theme] .label {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: 0 24px 50px -20px rgba(20, 24, 31, 0.3);
+}
+
+[data-theme] .label::before {
+  border-radius: 3px;
+}
+
+[data-theme] .label__perforation {
+  border-top-color: var(--line-strong);
+}
+
+[data-theme] .label__perforation::before,
+[data-theme] .label__perforation::after {
+  border: 0;
+  background: var(--bg);
+  top: -11px;
+}
+
+[data-theme] .label__amount {
+  color: var(--route);
+}
+
+/* --- Düğmeler ve form */
+[data-theme] .btn {
+  border-radius: var(--radius-sm);
+  background: var(--route);
+  border-color: var(--route);
+  box-shadow: 0 8px 18px -10px rgba(20, 24, 31, 0.45);
+  transition: transform 120ms ease, box-shadow 120ms ease, background 120ms ease;
+}
+
+[data-theme] .btn:hover {
+  background: #000000;
+  border-color: #000000;
+  transform: translateY(-1px);
+}
+
+[data-theme] .btn--ghost {
+  background: transparent;
+  border-color: var(--line-strong);
+  color: var(--ink);
+  box-shadow: none;
+}
+
+[data-theme] .btn--ghost:hover {
+  background: var(--route-wash);
+  border-color: var(--route);
+}
+
+[data-theme] .btn--danger {
+  background: transparent;
+  box-shadow: none;
+}
+
+[data-theme] .field input,
+[data-theme] .field select,
+[data-theme] .field textarea {
+  background: #f7f8fa;
+  border-color: var(--line);
+  border-radius: var(--radius-sm);
+}
+
+[data-theme] .field input:focus,
+[data-theme] .field select:focus,
+[data-theme] .field textarea:focus {
+  background: #fff;
+}
+
+[data-theme] .field input[readonly] {
+  background: #eff1f4;
+}
+
+/* --- Liste ve durum rozetleri */
+[data-theme] .shipment-table {
+  border: 0;
+  border-radius: var(--radius);
+  box-shadow: var(--lift);
+}
+
+[data-theme] .shipment-table th {
+  background: #f3f4f6;
+  border-bottom: 0;
+}
+
+[data-theme] .shipment-table td {
+  border-bottom-color: #eef0f3;
+}
+
+[data-theme] .shipment-table tbody tr:hover {
+  background: #f6f7f9;
+}
+
+[data-theme] .filters button {
+  background: #fff;
+  border-color: var(--line);
+}
+
+[data-theme] .filters button[aria-pressed='true'] {
+  background: var(--route);
+  border-color: var(--route);
+}
+
+[data-theme] .badge {
+  padding: 5px 12px;
+  font-weight: 700;
+}
+
+[data-theme] .badge--done {
+  color: #0d7a4d;
+  background: #d5f3e5;
+}
+
+[data-theme] .badge--waiting,
+[data-theme] .badge--attention {
+  color: #8a5300;
+  background: #ffe9ad;
+}
+
+[data-theme] .badge--closed {
+  background: #e9ebef;
+}
+
+[data-theme] .empty {
+  border-radius: var(--radius);
+  background: #ffffff;
+  border-color: var(--line-strong);
+}
+
+/* --- Sihirbaz adımları */
+[data-theme] .stepper li {
+  border-top-width: 5px;
+  border-radius: 3px;
+}
+
+[data-theme] .stepper li[aria-current='step'] {
+  border-color: var(--route);
+  color: var(--route);
+}
+
+[data-theme] .stepper li.is-done {
+  border-color: #17a36a;
+  color: #0d7a4d;
+}
+
+/* --- 3D Secure penceresi */
+[data-theme] .tds {
+  border: 0;
+  border-radius: 20px;
+}
+
+[data-theme] .tds__lock {
+  background: var(--tds-lock);
+}
+
+[data-theme] .tds__sms {
+  background: #f1f3f6;
+}
+
+[data-theme] .tds__input {
+  background: #f7f8fa;
+}
+
+/* --- Altbilgi */
+[data-theme] .footer {
+  text-align: center;
+  background: var(--surface);
+}
+
+/* Giriş ve kayıt: başlık, ortadaki kartla hizalı */
+[data-theme] .page-head:has(+ .auth) {
+  justify-content: center;
+  text-align: center;
+  margin-bottom: 8px;
+}
