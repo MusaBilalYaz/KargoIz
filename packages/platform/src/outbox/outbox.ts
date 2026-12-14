@@ -3,17 +3,21 @@ import type { DataSource, EntityManager } from 'typeorm';
 import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import type { EventEnvelope } from '../events/envelope';
 import { topicFor } from '../events/catalog';
+import { outboxFailures, outboxPublished } from '../observability/metrics';
+import { currentTraceparent } from '../observability/trace';
 import { OutboxMessage } from './outbox-message.entity';
 
 /**
- * Olayları, çağıranın açtığı veritabanı işlemi içinde outbox tablosuna yazar.
+ * Olayları, çağıranın açtığı veritabanı işlemi içinde outbox tablosuna yazar. İz bağlamı (traceparent) verilmezse
+ * etkin isteğinki kullanılır; olay, Kafka başlığıyla taşınarak tüketicide aynı izin devamı olur.
+ *
  * İşlem geri alınırsa olaylar da yazılmamış olur; böylece "veri kaydedildi ama olay
  * yayınlanmadı" ya da tersi durum oluşmaz.
  */
 export async function appendToOutbox(
   manager: EntityManager,
   events: EventEnvelope<unknown>[],
-  traceparent: string | null = null,
+  traceparent: string | null = currentTraceparent(),
 ): Promise<void> {
   if (events.length === 0) return;
   // PostgreSQL'de now() işlem boyunca sabittir; aynı işlemdeki olayların sırası bozulmasın diye
@@ -110,6 +114,7 @@ export class OutboxPublisher {
         rows.map((row) => row.id),
         { sentAt: new Date() },
       );
+      outboxPublished.inc(rows.length);
       return rows.length;
     });
   }
@@ -128,6 +133,7 @@ export class OutboxPublisher {
         /* devam */
       }
     } catch (error) {
+      outboxFailures.inc();
       this.options.onError?.(error);
     } finally {
       this.running = false;

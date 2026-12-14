@@ -50,6 +50,7 @@ export function LoginPage() {
 
   return (
     <>
+      <div className="auth-stage">
       <div className="page-head">
         <div>
           <h1>Giriş yap</h1>
@@ -72,12 +73,15 @@ export function LoginPage() {
           </p>
         </form>
       </div>
-      {DevQuickLogin ? (
-        <Suspense fallback={null}>
-          <DevQuickLogin disabled={pending} onPick={quickSignIn} />
-        </Suspense>
-      ) : null}
       </section>
+      </div>
+      {DevQuickLogin ? (
+        <div className="auth-dev">
+          <Suspense fallback={null}>
+            <DevQuickLogin disabled={pending} onPick={quickSignIn} />
+          </Suspense>
+        </div>
+      ) : null}
     </>
   );
 }
@@ -119,6 +123,7 @@ export function RegisterPage() {
 
   return (
     <>
+      <div className="auth-stage">
       <div className="page-head">
         <div>
           <h1>Hesap oluştur</h1>
@@ -150,6 +155,7 @@ export function RegisterPage() {
         </form>
       </div>
       </section>
+      </div>
     </>
   );
 }

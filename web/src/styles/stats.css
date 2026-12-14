@@ -1,0 +1,324 @@
+/* ------------------------------------------------------------------ Yönetici istatistikleri
+   Grafik renkleri temaya göre değişir; yalnızca renk değişir, yerleşim aynı kalır.
+   Seri 1 mavi, hata durumu kırmızıdır; ikisi de koyu ve açık yüzeyde 3:1 karşıtlığı geçer. */
+[data-theme] {
+  --viz-1: #257de0;
+  --viz-bad: #dc3c3d;
+  --viz-grid: var(--line);
+}
+
+[data-theme='dark'] {
+  --viz-1: #338ced;
+  --viz-bad: #eb6263;
+}
+
+.stats-section {
+  margin-top: 40px;
+}
+
+.stats-section > header {
+  margin-bottom: 16px;
+}
+
+.stats-section h2 {
+  font-size: var(--step-2);
+}
+
+.stat-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+
+.stat-tile__label {
+  color: var(--ink-soft);
+  font-size: var(--step--1);
+}
+
+.stat-tile__value {
+  font: 600 var(--step-3) / 1.15 var(--font-display, inherit);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stat-tile__hint {
+  color: var(--ink-faint);
+  font-size: var(--step--1);
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.viz {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 20px 24px;
+  margin: 0;
+  min-width: 0;
+}
+
+.viz h3 {
+  font-size: var(--step-1);
+}
+
+.viz > .muted,
+.viz figcaption .muted {
+  font-size: var(--step--1);
+  margin-top: 2px;
+}
+
+.viz-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  font-size: var(--step--1);
+}
+
+.viz-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 4px;
+}
+
+/* --- Sütun grafiği */
+.viz-plot-wrap {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.viz-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 180px;
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  line-height: 1;
+}
+
+.viz-plot {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--days), 1fr);
+  gap: 4px;
+  height: 180px;
+  padding-bottom: 0;
+  background:
+    linear-gradient(var(--viz-grid), var(--viz-grid)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--viz-grid), var(--viz-grid)) 0 50% / 100% 1px no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) 0 100% / 100% 1px no-repeat;
+}
+
+.viz-col {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 100%;
+  border-radius: 4px;
+  outline-offset: 2px;
+}
+
+.viz-col:hover,
+.viz-col:focus-visible {
+  background: var(--route-wash);
+}
+
+.viz-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  min-height: 0;
+}
+
+.viz-seg {
+  display: block;
+  min-height: 2px;
+}
+
+/* Yığının en üstündeki parça yuvarlatılır; tabana oturan uç düz kalır. */
+.viz-seg:last-child {
+  border-radius: 4px 4px 0 0;
+}
+
+.viz-day {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  margin-top: 6px;
+  text-align: center;
+  color: var(--ink-faint);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.viz-plot-wrap {
+  padding-bottom: 24px;
+}
+
+.viz-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+}
+
+.viz-tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: max-content;
+  padding: 8px 12px;
+  background: var(--ink);
+  color: var(--surface);
+  border-radius: var(--radius-sm);
+  font-size: var(--step--1);
+  box-shadow: var(--lift);
+  pointer-events: none;
+}
+
+.viz-toggle {
+  margin-top: 12px;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: var(--step--1);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.viz-toggle:hover {
+  color: var(--ink);
+}
+
+/* --- Yatay çubuk listesi */
+.viz-bars {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.viz-bars li {
+  display: grid;
+  grid-template-columns: minmax(120px, 38%) 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+
+.viz-bars li.is-zero .viz-bars__label,
+.viz-bars li.is-zero .viz-bars__value {
+  color: var(--ink-faint);
+}
+
+.viz-bars__label {
+  font-size: var(--step--1);
+  overflow-wrap: anywhere;
+}
+
+.viz-bars__track {
+  display: block;
+  height: 10px;
+  background: var(--route-wash);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.viz-bars__fill {
+  display: block;
+  height: 100%;
+  background: var(--viz-1);
+  border-radius: 0 5px 5px 0;
+  min-width: 0;
+}
+
+.viz-bars__value {
+  min-width: 2ch;
+  text-align: right;
+  font-size: var(--step--1);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* --- Araç bağlantıları */
+.tool-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tool-links li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.tool-links a {
+  font-weight: 600;
+}
+
+@media (max-width: 560px) {
+  .viz-bars li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .viz-bars__track {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+
+  .viz-day:nth-child(odd) {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .viz-stack,
+  .viz-bars__fill {
+    transition: height 0.3s ease, width 0.3s ease;
+  }
+}

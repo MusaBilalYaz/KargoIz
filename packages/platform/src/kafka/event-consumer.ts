@@ -1,6 +1,8 @@
 import type { Consumer, EachMessagePayload, IHeaders, Kafka, Producer } from 'kafkajs';
 import { dlqTopic } from '../events/catalog';
 import { EventEnvelope, parseEnvelope } from '../events/envelope';
+import { consumerDuration, consumerEvents } from '../observability/metrics';
+import { withConsumerSpan } from '../observability/trace';
 import { retry } from '../resilience/retry';
 
 export interface EventContext {
@@ -88,6 +90,7 @@ export class EventConsumer {
     try {
       event = parseEnvelope(message.value);
     } catch (error) {
+      consumerEvents.inc({ event_type: 'unknown', outcome: 'invalid' });
       await this.sendToDlq(message.key, message.value, context, error, 'unknown');
       return;
     }
@@ -95,17 +98,31 @@ export class EventConsumer {
     const handler = this.handlers.get(event.eventType);
     if (!handler) return;
 
+    const stopTimer = consumerDuration.startTimer({ event_type: event.eventType });
     try {
-      await retry(() => handler(event, context), {
-        delaysMs: this.retryDelaysMs,
-        onRetry: (error, attempt) =>
-          this.logger.warn(
-            { eventId: event.eventId, eventType: event.eventType, attempt, err: describe(error) },
-            'Olay işlenemedi, yeniden denenecek',
-          ),
-      });
+      // İşleyici, olayı üreten isteğin izine bağlı bir kesit içinde çalışır (Jaeger'da tek iz).
+      await withConsumerSpan(
+        `process ${event.eventType}`,
+        context.traceparent,
+        { 'messaging.system': 'kafka', 'messaging.destination.name': topic, 'messaging.consumer.group': `${this.options.serviceName}-service`, 'kargo.event_id': event.eventId },
+        () =>
+          retry(() => handler(event, context), {
+            delaysMs: this.retryDelaysMs,
+            onRetry: (error, attempt) => {
+              consumerEvents.inc({ event_type: event.eventType, outcome: 'retried' });
+              this.logger.warn(
+                { eventId: event.eventId, eventType: event.eventType, attempt, err: describe(error) },
+                'Olay işlenemedi, yeniden denenecek',
+              );
+            },
+          }),
+      );
+      consumerEvents.inc({ event_type: event.eventType, outcome: 'processed' });
     } catch (error) {
+      consumerEvents.inc({ event_type: event.eventType, outcome: 'dlq' });
       await this.sendToDlq(message.key, message.value, context, error, event.eventType, event.eventId);
+    } finally {
+      stopTimer();
     }
   }
 

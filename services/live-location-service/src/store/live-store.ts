@@ -13,6 +13,7 @@ export interface LiveStore {
   updateLink(link: LinkRecord, ttlSeconds: number): Promise<void>;
   getLink(token: string): Promise<LinkRecord | null>;
   getLinkByShipment(shipmentId: string): Promise<LinkRecord | null>;
+  getLinkByTrackingNumber(trackingNumber: string): Promise<LinkRecord | null>;
 
   setCourierMeta(courierId: string, meta: CourierMeta): Promise<void>;
   getCourierMeta(courierId: string): Promise<CourierMeta | null>;
@@ -44,6 +45,7 @@ const PROCESSED_TTL_SECONDS = 24 * 3600;
 
 const linkKey = (token: string) => `track-link:${token}`;
 const shipmentKey = (shipmentId: string) => `shipment-link:${shipmentId}`;
+const trackingKey = (trackingNumber: string) => `tracking-link:${trackingNumber}`;
 const locationKey = (courierId: string) => `courier:${courierId}:location`;
 const stopsKey = (courierId: string) => `courier:${courierId}:active`;
 const metaKey = (courierId: string) => `courier:${courierId}:meta`;
@@ -73,12 +75,14 @@ export class RedisLiveStore implements LiveStore {
     const created = await this.redis.set(linkKey(link.token), JSON.stringify(link), 'EX', ttlSeconds, 'NX');
     if (created !== 'OK') return false;
     await this.redis.set(shipmentKey(link.shipmentId), link.token, 'EX', ttlSeconds);
+    await this.redis.set(trackingKey(link.trackingNumber), link.token, 'EX', ttlSeconds);
     return true;
   }
 
   async updateLink(link: LinkRecord, ttlSeconds: number): Promise<void> {
     await this.redis.set(linkKey(link.token), JSON.stringify(link), 'EX', ttlSeconds);
     await this.redis.expire(shipmentKey(link.shipmentId), ttlSeconds);
+    await this.redis.expire(trackingKey(link.trackingNumber), ttlSeconds);
   }
 
   async getLink(token: string): Promise<LinkRecord | null> {
@@ -88,6 +92,11 @@ export class RedisLiveStore implements LiveStore {
 
   async getLinkByShipment(shipmentId: string): Promise<LinkRecord | null> {
     const token = await this.redis.get(shipmentKey(shipmentId));
+    return token ? this.getLink(token) : null;
+  }
+
+  async getLinkByTrackingNumber(trackingNumber: string): Promise<LinkRecord | null> {
+    const token = await this.redis.get(trackingKey(trackingNumber));
     return token ? this.getLink(token) : null;
   }
 
@@ -174,6 +183,7 @@ export class InMemoryLiveStore implements LiveStore {
   failing = false;
   private readonly links = new Map<string, LinkRecord>();
   private readonly shipments = new Map<string, string>();
+  private readonly trackingNumbers = new Map<string, string>();
   private readonly meta = new Map<string, CourierMeta>();
   private readonly stops = new Map<string, Map<string, ActiveStop>>();
   private readonly locations = new Map<string, CourierLocation>();
@@ -190,6 +200,7 @@ export class InMemoryLiveStore implements LiveStore {
     if (this.links.has(link.token)) return false;
     this.links.set(link.token, structuredClone(link));
     this.shipments.set(link.shipmentId, link.token);
+    this.trackingNumbers.set(link.trackingNumber, link.token);
     return true;
   }
 
@@ -206,6 +217,12 @@ export class InMemoryLiveStore implements LiveStore {
   async getLinkByShipment(shipmentId: string): Promise<LinkRecord | null> {
     this.guard();
     const token = this.shipments.get(shipmentId);
+    return token ? this.getLink(token) : null;
+  }
+
+  async getLinkByTrackingNumber(trackingNumber: string): Promise<LinkRecord | null> {
+    this.guard();
+    const token = this.trackingNumbers.get(trackingNumber);
     return token ? this.getLink(token) : null;
   }
 

@@ -43,8 +43,13 @@ describe('render', () => {
 
   it('canlı izleme SMS metni bağlantıyı içerir', () => {
     const message = render('TRACKING_LINK', 'SMS', { token: 'abc.def' }, ctx);
-    expect(message.text).toContain('http://localhost:3000/izle/abc.def');
+    expect(message.text).toContain('http://localhost:3000/takip/KT000000000042?k=abc.def');
     expect(message.subject).toBeUndefined();
+  });
+
+  it('takip numarası yoksa canlı izleme bağlantısı eski biçime düşer', () => {
+    const message = render('TRACKING_LINK', 'SMS', { token: 'abc.def' }, { ...ctx, trackingNumber: undefined });
+    expect(message.text).toContain('http://localhost:3000/izle/abc.def');
   });
 
   it('teslim hakkı kalmadığında SMS iade bilgisini verir', () => {

@@ -18,3 +18,6 @@ export * from './health/checks';
 export * from './messaging/messaging.module';
 export * from './config/env';
 export * from './sql';
+export * from './observability/metrics';
+export * from './observability/trace';
+export * from './stats/days';

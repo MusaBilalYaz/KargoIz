@@ -1,0 +1,40 @@
+# Prometheus: her servis ayrı bir iç portta (9100) /metrics yayınlar; bu portlar Gateway'e ve dış ağa açık değildir.
+global:
+  scrape_interval: 10s
+  evaluation_interval: 10s
+
+scrape_configs:
+  # Servis kopyaları --scale ile artırılabildiği için hedefler DNS'ten bulunur: Docker, servis adı için her
+  # kopyanın IP'sini döndürür ve her kopya ayrı örnek (instance) olarak okunur.
+  - job_name: kargo-servisleri
+    dns_sd_configs:
+      - names:
+          - identity-service
+          - shipment-service
+          - billing-service
+          - dispatch-service
+          - tracking-service
+          - notification-service
+          - live-location-service
+          - courier-location-simulator
+        type: A
+        port: 9100
+        refresh_interval: 10s
+
+  # Rota servisi (Python): /metrics yalnızca iç ağdan erişilir, Gateway'de yolu yoktur.
+  - job_name: rota-servisi
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["route-service:3000"]
+        labels:
+          service: route-service
+
+  # Kong'un Prometheus eklentisi durum portunda (8100) yayın yapar.
+  - job_name: gateway
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["kong:8100"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

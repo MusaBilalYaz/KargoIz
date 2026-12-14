@@ -39,6 +39,7 @@ npm-debug.log*
 
 # Yük testi çıktıları (betikler depoda kalır, sonuç dosyaları kalmaz)
 load-tests/results/
+load-tests/data/
 *.k6.json
 
 # Büyük teslim dosyaları: video ve arşivler (GitHub 100 MB sınırı)

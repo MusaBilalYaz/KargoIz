@@ -1,12 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { FormEvent, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { DeliveryGauge } from '../components/DeliveryGauge';
+import { LiveTracker } from '../components/LiveTracker';
 import { TrackingTimeline } from '../components/TrackingTimeline';
 import { ErrorNotice, Field, Spinner, StatusBadge } from '../components/ui';
 import { api, ApiError } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { formatDateTime, formatTrackingNumber } from '../lib/format';
-import type { TrackingView } from '../lib/types';
+import type { Shipment, TrackingView } from '../lib/types';
 
 /** Takip numarasını boşluk, tire ve küçük harften arındırır (sunucudaki kuralla aynı). */
 const normalize = (value: string) => value.replace(/[\s-]/g, '').toUpperCase();
@@ -14,6 +16,9 @@ const normalize = (value: string) => value.replace(/[\s-]/g, '').toUpperCase();
 /** Herkese açık gönderi takibi (FR-25): giriş gerektirmez, kişisel bilgiler maskelidir. */
 export function TrackingPage() {
   const { number } = useParams();
+  // SMS'teki bağlantı: /takip/<numara>?k=<süreli anahtar>. Anahtar, giriş yapmayan alıcıya canlı konumu açar.
+  const [params] = useSearchParams();
+  const liveKey = params.get('k') ?? undefined;
   const navigate = useNavigate();
   const [input, setInput] = useState(number ? formatTrackingNumber(normalize(number)) : '');
   const [formError, setFormError] = useState<string>();
@@ -68,14 +73,72 @@ export function TrackingPage() {
         ) : tracking.error ? (
           <ErrorNotice error={tracking.error} />
         ) : (
-          <TrackingResult view={tracking.data} />
+          <TrackingResult view={tracking.data} liveKey={liveKey} />
         )
       ) : null}
     </>
   );
 }
 
-function TrackingResult({ view }: { view: TrackingView }) {
+/**
+ * Dağıtımdaki gönderi için canlı harita. Takip numarası herkese açık olduğundan konum yalnızca gönderici (ve yönetici)
+ * giriş yapmışsa gösterilir; alıcı kendi canlı bağlantısını SMS ile alır. Böylece numarayı bilen herkes kuryenin
+ * yerini göremez.
+ */
+function LiveSection({ trackingNumber, liveKey }: { trackingNumber: string; liveKey?: string }) {
+  const { user, restoring } = useAuth();
+  const canWatch = user?.role === 'customer' || user?.role === 'admin';
+  const lookup = useQuery({
+    queryKey: ['live-lookup', trackingNumber, user?.id],
+    queryFn: () => api.get<{ shipmentId: string }>(`/live/lookup/${trackingNumber}`),
+    enabled: canWatch && !liveKey,
+    retry: false,
+  });
+
+  // SMS bağlantısındaki süreli anahtar giriş gerektirmeden canlı konumu açar (alıcı)
+  if (liveKey) return <LiveTracker source={{ kind: 'link', token: liveKey }} quiet />;
+  if (restoring) return null;
+  if (lookup.data) return <LiveTracker source={{ kind: 'shipment', id: lookup.data.shipmentId }} />;
+  if (canWatch && lookup.isPending) return <Spinner label="Canlı konum yükleniyor" />;
+
+  let note = 'Canlı konum yalnızca gönderici ve alıcı tarafından izlenebilir. Gönderici iseniz giriş yaparak, alıcı iseniz SMS ile gelen bağlantıyı açarak haritayı görebilirsiniz.';
+  if (canWatch) note = 'Bu paketin canlı konumu yalnızca göndericisi tarafından izlenebilir.';
+  else if (user) note = 'Canlı konumu yalnızca paketin göndericisi ve yönetici görebilir.';
+  return (
+    <section className="panel stack">
+      <h2 style={{ fontSize: 'var(--step-2)' }}>Paketiniz dağıtımda</h2>
+      <p className="muted">{note}</p>
+      {!user ? (
+        <div>
+          <Link className="btn btn--ghost" to="/giris" state={{ from: `/takip/${trackingNumber}` }}>
+            Giriş yap
+          </Link>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+/** Gönderen müşteri giriş yapmışsa, takip sayfasından kendi gönderisinin işlemlerine (iptal, ayrıntı, ödeme) geçebilir. */
+function OwnerActions({ trackingNumber }: { trackingNumber: string }) {
+  const { user } = useAuth();
+  const mine = useQuery({
+    queryKey: ['shipments'],
+    queryFn: () => api.get<Shipment[]>('/shipments'),
+    enabled: user?.role === 'customer',
+  });
+  const shipment = mine.data?.find((item) => item.trackingNumber === trackingNumber);
+  if (!shipment) return null;
+  return (
+    <div>
+      <Link className="btn btn--ghost" to={`/gonderiler/${shipment.id}`}>
+        Gönderi ayrıntıları ve işlemler
+      </Link>
+    </div>
+  );
+}
+
+function TrackingResult({ view, liveKey }: { view: TrackingView; liveKey?: string }) {
   return (
     <div className="detail">
       <div className="stack">
@@ -93,6 +156,7 @@ function TrackingResult({ view }: { view: TrackingView }) {
             {view.originCity} › {view.destinationCity}
           </p>
           <DeliveryGauge status={view.status} />
+          <OwnerActions trackingNumber={view.trackingNumber} />
           <dl className="facts">
             <div>
               <dt>Gönderen</dt>
@@ -111,6 +175,7 @@ function TrackingResult({ view }: { view: TrackingView }) {
         </section>
       </div>
       <div className="detail__side">
+        {view.status === 'OUT_FOR_DELIVERY' ? <LiveSection trackingNumber={view.trackingNumber} liveKey={liveKey} /> : null}
         <TrackingTimeline events={view.events} />
       </div>
     </div>

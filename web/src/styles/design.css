@@ -384,3 +384,63 @@
   text-align: center;
   margin-bottom: 8px;
 }
+
+/* --- Giriş ve kayıt: başlık ve kart aynı bant içinde, dikeyde ortalanır (kart bandın kenarına binmez) */
+[data-theme] .auth-stage {
+  position: relative;
+  isolation: isolate;
+  clip-path: inset(0 calc(50% - 50vw));
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: min(620px, calc(100vh - 170px));
+  padding: 48px 0 56px;
+  color: var(--on-band);
+}
+
+[data-theme] .auth-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0 calc(50% - 50vw);
+  z-index: -1;
+  background:
+    var(--band-art) right -40px top 0 / 640px 260px no-repeat,
+    var(--band);
+  box-shadow: inset 0 -1px 0 var(--band-edge);
+}
+
+[data-theme] .auth-stage .page-head,
+[data-theme] .auth-stage .page-head:has(+ .auth) {
+  clip-path: none;
+  justify-content: center;
+  margin: 0 0 28px;
+  padding: 0;
+  text-align: center;
+}
+
+[data-theme] .auth-stage .page-head::before {
+  display: none;
+}
+
+[data-theme] .auth-stage .page-head + .auth {
+  margin-top: 0;
+}
+
+[data-theme] .auth-stage .label {
+  color: var(--ink);
+}
+
+[data-theme] .auth-dev {
+  display: grid;
+  justify-items: center;
+}
+
+[data-theme] .auth-dev .devlogin {
+  width: min(100%, 440px);
+}
+
+@media (max-width: 640px) {
+  [data-theme] .auth-stage::before {
+    background: var(--band);
+  }
+}

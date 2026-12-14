@@ -1,4 +1,4 @@
-import { createKafka, createLogger, createProducer, EventConsumer, EVENTS, EventEnvelope, intEnv, optionalEnv, topicFor, TOPICS } from '@kargo/platform';
+import { createKafka, createLogger, createProducer, EventConsumer, EVENTS, EventEnvelope, intEnv, optionalEnv, registerGauge, startMetricsServer, topicFor, TOPICS } from '@kargo/platform';
 import { CourierSimulator, LatLng } from './simulator';
 
 const logger = createLogger('courier-simulator', 'main');
@@ -22,6 +22,7 @@ function roadPathFrom(baseUrl: string, timeoutMs: number) {
 }
 
 async function main(): Promise<void> {
+  startMetricsServer('courier-simulator');
   const kafka = createKafka('courier-simulator');
   const producer = createProducer(kafka);
   await producer.connect();
@@ -39,6 +40,8 @@ async function main(): Promise<void> {
     Date.now,
     roadPathFrom(optionalEnv('ROUTE_SERVICE_URL', 'http://route-service:3000'), intEnv('ROUTE_TIMEOUT_MS', 4000)),
   );
+
+  registerGauge('simulator_active_couriers', 'Simülatörün hareket ettirdiği kurye sayısı', async () => simulator.activeCouriers);
 
   // Geçmiş olaylar baştan okunur; kuryelerin güncel durumu çıkana kadar konum yayınlanmaz.
   const consumer = new EventConsumer(kafka, producer, { serviceName: 'courier-simulator', topics: [TOPICS.dispatch], logger });

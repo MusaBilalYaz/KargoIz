@@ -15,6 +15,8 @@ export interface MapMarker {
   title: string;
   /** Konum eski; marker soluk gösterilir. */
   stale?: boolean;
+  /** Arama sonucuyla eşleşir; işaret sarı vurgulanır ve diğerlerinin önüne alınır. */
+  highlight?: boolean;
 }
 
 interface Props {
@@ -23,6 +25,8 @@ interface Props {
   path?: { lat: number; lng: number }[];
   /** road: gerçek yol çizgisi (düz, kalın); straight: kuş uçuşu bağlantı (kesikli). */
   pathKind?: 'road' | 'straight';
+  /** Son duraktan depoya dönüş yolu; gidişten ayırt edilsin diye soluk ve kesikli çizilir. */
+  returnPath?: { lat: number; lng: number }[];
   /** Haritaya tıklanınca ya da "Büyüt" düğmesiyle büyük pencerede açılır (varsayılan: açık). */
   expandable?: boolean;
   /** Harita, görünen tüm işaretleri kapsayacak şekilde ayarlanır; kullanıcı elle oynatınca durur. */
@@ -58,11 +62,13 @@ const PIN_SVG =
 function iconFor(marker: MapMarker): L.DivIcon {
   const inner = marker.kind === 'courier' ? TRUCK_SVG : marker.kind === 'depot' ? HOME_SVG : marker.kind === 'destination' ? PIN_SVG : (marker.label ?? '');
   const size = marker.kind === 'courier' ? 38 : 30;
+  // Aynı noktadaki birden çok durak tek işarette "1-6" gibi bir aralıkla gösterilir; işaret genişler.
+  const width = marker.kind === 'stop' && (marker.label?.length ?? 0) > 2 ? 14 + (marker.label?.length ?? 0) * 8 : size;
   return L.divIcon({
-    className: `map-marker map-marker--${marker.kind}${marker.stale ? ' is-stale' : ''}`,
+    className: `map-marker map-marker--${marker.kind}${marker.stale ? ' is-stale' : ''}${marker.highlight ? ' is-hit' : ''}${width > size ? ' map-marker--wide' : ''}`,
     html: `<span>${inner}</span>`,
-    iconSize: [size, size],
-    iconAnchor: [size / 2, size / 2],
+    iconSize: [width, size],
+    iconAnchor: [width / 2, size / 2],
   });
 }
 
@@ -76,15 +82,16 @@ const CLOSE_SVG =
  * yeniden oluşturulmaz, kayarak yeni yerine gider. Harita karoları OpenStreetMap'ten gelir; renkler tema
  * değişkenlerinden okunur, karanlık temada karolar CSS ile koyulaştırılır (düzen değişmez).
  */
-function MapCanvas({ markers, path, pathKind = 'straight', fit = true, label, height, scrollZoom, onActivate }: CanvasProps) {
+function MapCanvas({ markers, path, returnPath, pathKind = 'straight', fit = true, label, height, scrollZoom, onActivate }: CanvasProps) {
   const container = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
   const line = useRef<L.Polyline | null>(null);
   const casing = useRef<L.Polyline | null>(null);
+  const backLine = useRef<L.Polyline | null>(null);
   const activate = useRef(onActivate);
   activate.current = onActivate;
-  const known = useRef(new Map<string, { marker: L.Marker; kind: MarkerKind; stale: boolean; label?: string }>());
+  const known = useRef(new Map<string, { marker: L.Marker; kind: MarkerKind; stale: boolean; label?: string; highlight: boolean }>());
   const userMoved = useRef(false);
   const fitting = useRef(false);
   const lastFitKey = useRef('');
@@ -113,6 +120,7 @@ function MapCanvas({ markers, path, pathKind = 'straight', fit = true, label, he
       layer.current = null;
       line.current = null;
       casing.current = null;
+      backLine.current = null;
       entries.clear();
     };
   }, [scrollZoom]);
@@ -133,11 +141,13 @@ function MapCanvas({ markers, path, pathKind = 'straight', fit = true, label, he
       const existing = known.current.get(marker.id);
       if (existing) {
         existing.marker.setLatLng([marker.lat, marker.lng]);
-        if (existing.stale !== Boolean(marker.stale) || existing.label !== marker.label) {
+        if (existing.stale !== Boolean(marker.stale) || existing.label !== marker.label || existing.highlight !== Boolean(marker.highlight)) {
           existing.marker.setIcon(iconFor(marker));
           if (marker.kind === 'courier') glide(existing.marker);
           existing.stale = Boolean(marker.stale);
           existing.label = marker.label;
+          existing.highlight = Boolean(marker.highlight);
+          existing.marker.setZIndexOffset(marker.kind === 'courier' ? 1000 : marker.highlight ? 2000 : 0);
         }
         existing.marker.options.title = marker.title;
       } else {
@@ -146,10 +156,10 @@ function MapCanvas({ markers, path, pathKind = 'straight', fit = true, label, he
           title: marker.title,
           alt: marker.title,
           keyboard: false,
-          zIndexOffset: marker.kind === 'courier' ? 1000 : 0,
+          zIndexOffset: marker.kind === 'courier' ? 1000 : marker.highlight ? 2000 : 0,
         }).addTo(group);
         if (marker.kind === 'courier') glide(created);
-        known.current.set(marker.id, { marker: created, kind: marker.kind, stale: Boolean(marker.stale), label: marker.label });
+        known.current.set(marker.id, { marker: created, kind: marker.kind, stale: Boolean(marker.stale), label: marker.label, highlight: Boolean(marker.highlight) });
       }
     }
 
@@ -179,6 +189,16 @@ function MapCanvas({ markers, path, pathKind = 'straight', fit = true, label, he
       casing.current = null;
     }
 
+    // Dönüş yolu: gidişten farklı güzergâh izleyebilir; bu yüzden ayrı, soluk ve kesikli çizilir.
+    if (returnPath && returnPath.length > 1) {
+      const back = returnPath.map((point) => [point.lat, point.lng] as [number, number]);
+      if (backLine.current) backLine.current.setLatLngs(back);
+      else backLine.current = L.polyline(back, { className: 'map-route map-route--return', weight: 4, opacity: 0.7, dashArray: '8 8', lineCap: 'round', interactive: false }).addTo(instance);
+    } else if (backLine.current) {
+      backLine.current.remove();
+      backLine.current = null;
+    }
+
     // Çerçeve, işaret kümesi değişince ayarlanır; kullanıcı haritayı elle oynatmadıysa ve bir işaret görünümün
     // dışına çıktıysa da (ör. uzaklaşan kurye) yeniden ayarlanır. Her konum güncellemesinde harita kaymaz.
     const key = markers.filter((marker) => marker.kind !== 'courier').map((marker) => marker.id).join('|') || markers.map((marker) => marker.id).join('|');
@@ -189,13 +209,13 @@ function MapCanvas({ markers, path, pathKind = 'straight', fit = true, label, he
       lastFitKey.current = key;
       const bounds = L.latLngBounds(markers.map((marker) => [marker.lat, marker.lng] as [number, number]));
       // Yol çizgisi uç noktalardan taşabilir (dolambaçlı yollar); çizginin tamamı görünsün.
-      if (pathKind === 'road' && path) path.forEach((point) => bounds.extend([point.lat, point.lng]));
+      if (pathKind === 'road') [...(path ?? []), ...(returnPath ?? [])].forEach((point) => bounds.extend([point.lat, point.lng]));
       fitting.current = true;
       if (markers.length === 1) instance.setView(bounds.getCenter(), 14, { animate: false });
       else instance.fitBounds(bounds, { padding: [48, 48], maxZoom: 15, animate: false });
       fitting.current = false;
     }
-  }, [markers, path, pathKind, fit]);
+  }, [markers, path, returnPath, pathKind, fit]);
 
   return (
     <div className="map-frame" style={{ height }}>

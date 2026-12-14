@@ -1,6 +1,7 @@
 """Rota Optimizasyonu servisi (durumsuz). Yalnızca iç ağdan, Şube ve Kurye servisi tarafından çağrılır."""
 from fastapi import Depends, FastAPI
 
+from .observability import setup_metrics, setup_tracing
 from .models import OptimizeRequest, OptimizeResponse, PathRequest, PathResponse
 from .roads import RoadClient
 from .solver import optimize
@@ -10,6 +11,9 @@ app = FastAPI(
     description="Kuryenin teslimat sırasını (OR-Tools) ve gerçek yol çizgisini (OSRM) hesaplar.",
     version="0.2.0",
 )
+
+setup_metrics(app)
+setup_tracing(app)
 
 roads = RoadClient.from_env()
 

@@ -213,3 +213,17 @@ npm run dev -w @kargo/web   # http://localhost:5173, /api istekleri localhost:80
   (varsayılan: herkese açık demo sunucu, internet gerekir). Sunucuya ulaşılamazsa rota düz çizgiyle gösterilir ve
   mesafeler kuş uçuşu hesaplanır. Kendi sunucunuz için `.env` içinde `OSRM_URL`, kapatmak için `OSRM_URL=` yazın.
 - **Büyük harita:** Haritaya tıklayın ya da "Büyüt" düğmesine basın; pencerede sürükleyip yakınlaştırabilirsiniz. Esc ile kapanır.
+
+## Adım 5: Gözlemlenebilirlik
+
+| Araç | Adres | Ne için |
+|---|---|---|
+| Grafana | http://localhost:3001 | Panolar (KargoIz genel bakış) ve loglar. Giriş yapmadan izlenir; düzenleme için `admin` ve `.env` içindeki `GRAFANA_ADMIN_PASSWORD` |
+| Jaeger | http://localhost:16686 | Dağıtık izler (bir isteğin servisler ve Kafka üzerinden yolu) |
+| Prometheus | http://localhost:9090 | Ham metrikler, `Status > Targets` ile servis sağlığı |
+
+- Her Node servisi iç ağda `:9100/metrics` yayınlar (Gateway'den erişilemez). Rota servisi `:3000/metrics`, Kong `:8100/metrics`.
+- İz bağlamı HTTP'de `traceparent` başlığıyla, Kafka'da outbox satırındaki `traceparent` ile taşınır.
+- Loglar JSON'dur; `trace_id` alanı Grafana'da Jaeger'a bağlanır (Loki > Iz bağlantısı).
+- Kong yapılandırması başlangıçta okunduğu için şablon değişince: `docker compose restart kong`.
+- Kaynak tasarrufu: `docker compose stop grafana loki alloy jaeger prometheus` ile gözlem araçları kapatılabilir; servisler çalışmaya devam eder.

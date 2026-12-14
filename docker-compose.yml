@@ -20,6 +20,12 @@ x-service-healthcheck: &service-healthcheck
   retries: 12
   start_period: 15s
 
+# OpenTelemetry: izler Jaeger'a OTLP/HTTP ile gönderilir. Servis adı paket adından türetilir.
+x-otel: &otel
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+  OTEL_TRACES_SAMPLER: ${OTEL_TRACES_SAMPLER:-parentbased_always_on}
+  OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLER_ARG:-1.0}
+
 x-service-depends: &service-depends
   postgres:
     condition: service_healthy
@@ -131,6 +137,10 @@ services:
       KONG_TRUSTED_IPS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       KONG_REAL_IP_HEADER: X-Forwarded-For
       KONG_REAL_IP_RECURSIVE: "on"
+      # Servis kopyaları --scale ile artırıldığında Kong yeni IP'leri hızla görsün (Docker DNS yanıtı 600 sn TTL taşır)
+      KONG_DNS_VALID_TTL: "5"
+      # Takip sorgusunun IP başına dakikalık sınırı; yük testi sırasında yükseltilir (load-tests/README.md)
+      TRACKING_RATE_LIMIT_PER_MINUTE: ${TRACKING_RATE_LIMIT_PER_MINUTE:-60}
     volumes:
       - ./gateway/kong.template.yml:/kong/kong.template.yml:ro
       - ./gateway/start.sh:/kong/start.sh:ro
@@ -166,6 +176,7 @@ services:
       context: .
       dockerfile: services/identity-service/Dockerfile
     environment:
+      <<: *otel
       DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?}
       KAFKA_BROKERS: kafka:9092
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@kargo.local}
@@ -184,6 +195,7 @@ services:
       context: .
       dockerfile: services/billing-service/Dockerfile
     environment:
+      <<: *otel
       DB_PASSWORD: ${BILLING_DB_PASSWORD:?}
       KAFKA_BROKERS: kafka:9092
       JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
@@ -200,6 +212,7 @@ services:
       context: .
       dockerfile: services/shipment-service/Dockerfile
     environment:
+      <<: *otel
       DB_PASSWORD: ${SHIPMENT_DB_PASSWORD:?}
       KAFKA_BROKERS: kafka:9092
       JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
@@ -217,6 +230,7 @@ services:
       context: .
       dockerfile: services/dispatch-service/Dockerfile
     environment:
+      <<: *otel
       DB_PASSWORD: ${DISPATCH_DB_PASSWORD:?}
       KAFKA_BROKERS: kafka:9092
       JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
@@ -236,6 +250,7 @@ services:
       context: .
       dockerfile: services/tracking-service/Dockerfile
     environment:
+      <<: *otel
       MONGO_URL: mongodb://tracking_user:${TRACKING_DB_PASSWORD:?}@mongo:27017/tracking?authSource=tracking
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:?}
@@ -258,6 +273,7 @@ services:
       context: .
       dockerfile: services/notification-service/Dockerfile
     environment:
+      <<: *otel
       DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
       KAFKA_BROKERS: kafka:9092
       JWT_PUBLIC_KEY_FILE: /run/secrets/jwt_public_key
@@ -277,6 +293,7 @@ services:
       context: .
       dockerfile: services/live-location-service/Dockerfile
     environment:
+      <<: *otel
       REDIS_HOST: redis
       REDIS_PASSWORD: ${REDIS_PASSWORD:?}
       KAFKA_BROKERS: kafka:9092
@@ -299,6 +316,7 @@ services:
       dockerfile: services/route-service/Dockerfile
     # Yalnızca Şube ve Kurye servisi ile kurye simülatörü çağırır; Gateway'de dış yolu yoktur.
     environment:
+      <<: *otel
       # Karayolu çizgisi için OSRM sunucusu. Varsayılan herkese açık demo sunucudur (yalnızca geliştirme için);
       # boş bırakılırsa rota düz çizgiyle çizilir.
       OSRM_URL: ${OSRM_URL-https://router.project-osrm.org}
@@ -317,6 +335,7 @@ services:
       context: .
       dockerfile: simulators/courier-location-simulator/Dockerfile
     environment:
+      <<: *otel
       KAFKA_BROKERS: kafka:9092
       SIM_SPEED_FACTOR: ${SIM_SPEED_FACTOR:-8}
       ROUTE_SERVICE_URL: http://route-service:3000
@@ -371,6 +390,99 @@ services:
     ports:
       - "8080:8080" # Kafka arayüzü: http://localhost:8080
 
+  # ---------------------------------------------------------------- Yük testi
+  # Yalnızca istendiğinde çalışır (docker compose --profile loadtest run --rm k6 run ...); ayrıntı: load-tests/README.md.
+  # Gateway'e ve Rota servisine Docker ağı içinden bağlanır; sonuçlar ./load-tests/results altına yazılır.
+  k6:
+    image: grafana/k6:1.8.3
+    profiles: ["loadtest"]
+    entrypoint: ["k6"]
+    user: root
+    working_dir: /scripts
+    environment:
+      BASE_URL: http://kong:8000
+      ROUTE_URL: http://route-service:3000
+      K6_NO_USAGE_REPORT: "true"
+    volumes:
+      - ./load-tests:/scripts:ro
+      - ./load-tests/results:/results
+    depends_on:
+      kong:
+        condition: service_healthy
+      route-service:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------- Gözlemlenebilirlik
+  # İzler: http://localhost:16686 (Jaeger) | Metrikler: http://localhost:9090 (Prometheus)
+  # Panolar ve loglar: http://localhost:3001 (Grafana)
+  jaeger:
+    <<: *restart
+    image: jaegertracing/jaeger:2.23.0
+    # OTLP alıcılarının konteyner dışından (diğer servislerden) erişilebilmesi için tüm arayüzlerde dinletilir.
+    command:
+      - --set=receivers.otlp.protocols.http.endpoint=0.0.0.0:4318
+      - --set=receivers.otlp.protocols.grpc.endpoint=0.0.0.0:4317
+    ports:
+      - "16686:16686" # Jaeger arayüzü
+
+  prometheus:
+    <<: *restart
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=3d
+      # k6 yük testi sonuçlarını buraya yazar (Adım 6)
+      - --web.enable-remote-write-receiver
+    volumes:
+      - ./infra/observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+
+  loki:
+    <<: *restart
+    image: grafana/loki:3.7.11
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./infra/observability/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+
+  # Konteyner loglarını Docker soketinden okuyup Loki'ye gönderir (soket salt okunur bağlanır).
+  alloy:
+    <<: *restart
+    image: grafana/alloy:v1.22.0
+    user: root
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./infra/observability/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy/data
+    depends_on:
+      - loki
+
+  grafana:
+    <<: *restart
+    image: grafana/grafana:13.2.7
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?.env dosyasını node scripts/setup.mjs ile güncelleyin}
+      # Gösterim kolaylığı için giriş yapmadan panolar izlenebilir; düzenleme için admin girişi gerekir.
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/kargoiz-genel.json
+    volumes:
+      - ./infra/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3001:3000" # http://localhost:3001
+    depends_on:
+      - prometheus
+      - loki
+      - jaeger
+
 secrets:
   jwt_private_key:
     file: ./secrets/jwt-private.pem
@@ -381,3 +493,7 @@ volumes:
   postgres-data:
   mongo-data:
   kafka-data:
+  prometheus-data:
+  loki-data:
+  alloy-data:
+  grafana-data:

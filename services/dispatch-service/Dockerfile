@@ -20,6 +20,8 @@ COPY services/dispatch-service/package.json services/dispatch-service/
 RUN npm ci -w @kargo/platform -w @kargo/dispatch-service --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /repo/packages/platform/dist packages/platform/dist
 COPY --from=build /repo/services/dispatch-service/dist services/dispatch-service/dist
+# İzleme (OpenTelemetry) kütüphaneler yüklenmeden önce başlatılır; OTEL_EXPORTER_OTLP_ENDPOINT yoksa etkisizdir.
+ENV NODE_OPTIONS="--require /repo/packages/platform/dist/observability/register.js"
 USER node
 WORKDIR /repo/services/dispatch-service
 EXPOSE 3000

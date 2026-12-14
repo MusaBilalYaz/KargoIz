@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, OnApplicationBootstrap, OnApplicationShutdown } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import { PUBLIC_KEY, verifyAccessToken } from '@kargo/platform';
+import { PUBLIC_KEY, registerGauge, verifyAccessToken } from '@kargo/platform';
 import type { Server } from 'node:http';
 import { RawData, WebSocket, WebSocketServer } from 'ws';
 import type { LiveMessage } from './domain/types';
@@ -46,6 +46,7 @@ export class LiveGateway implements OnApplicationBootstrap, OnApplicationShutdow
     const server = this.adapterHost.httpAdapter.getHttpServer() as Server;
     this.wss = new WebSocketServer({ server, path: WS_PATH, maxPayload: 4096 });
     this.wss.on('connection', (socket) => this.onConnection(socket));
+    registerGauge('live_ws_connections', 'Açık canlı konum WebSocket bağlantıları', async () => this.clientCount);
     await this.store.subscribe((message) => this.fanOut(message));
     this.heartbeat = setInterval(() => this.ping(), HEARTBEAT_MS);
     this.heartbeat.unref();

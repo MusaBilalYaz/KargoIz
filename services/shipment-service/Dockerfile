@@ -20,6 +20,8 @@ COPY services/shipment-service/package.json services/shipment-service/
 RUN npm ci -w @kargo/platform -w @kargo/shipment-service --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /repo/packages/platform/dist packages/platform/dist
 COPY --from=build /repo/services/shipment-service/dist services/shipment-service/dist
+# İzleme (OpenTelemetry) kütüphaneler yüklenmeden önce başlatılır; OTEL_EXPORTER_OTLP_ENDPOINT yoksa etkisizdir.
+ENV NODE_OPTIONS="--require /repo/packages/platform/dist/observability/register.js"
 USER node
 WORKDIR /repo/services/shipment-service
 EXPOSE 3000

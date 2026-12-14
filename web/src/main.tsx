@@ -6,6 +6,7 @@ import './styles/app.css';
 import './styles/design.css';
 import './styles/dark.css';
 import './styles/live.css';
+import './styles/stats.css';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
@@ -18,6 +19,7 @@ import { applyTheme, currentTheme } from './lib/theme';
 import { AdminLivePage } from './pages/AdminLivePage';
 import { AdminNotificationsPage } from './pages/AdminNotificationsPage';
 import { AdminPage } from './pages/AdminPage';
+import { AdminStatsPage } from './pages/AdminStatsPage';
 import { LoginPage, RegisterPage } from './pages/AuthPages';
 import { CourierPage } from './pages/CourierPage';
 import { HomePage } from './pages/HomePage';
@@ -71,6 +73,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="kurye" element={<RequireAuth roles={['courier']}><CourierPage /></RequireAuth>} />
               <Route path="izle/:token" element={<LivePage />} />
               <Route path="yonetim" element={<RequireAuth roles={['admin']}><AdminPage /></RequireAuth>} />
+              <Route path="yonetim/istatistik" element={<RequireAuth roles={['admin']}><AdminStatsPage /></RequireAuth>} />
               <Route path="yonetim/harita" element={<RequireAuth roles={['admin']}><AdminLivePage /></RequireAuth>} />
               <Route path="yonetim/bildirimler" element={<RequireAuth roles={['admin']}><AdminNotificationsPage /></RequireAuth>} />
               <Route path="*" element={<NotFound />} />

@@ -1,5 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { AppError, AuthUser, EVENTS, EventEnvelope } from '@kargo/platform';
+import { AppError, AuthUser, counter, EVENTS, EventEnvelope } from '@kargo/platform';
+
+const courierLocations = counter('courier_locations_total', 'İşlenen kurye konum güncellemeleri (eski ve geçersiz olanlar sayılmaz)');
 import { createHash, createHmac } from 'node:crypto';
 import { LIVE_CONFIG, LiveConfig } from './config';
 import type { ActiveStop, CourierLocation, CourierOverview, LatLng, LinkRecord, LinkStatus, LiveView, LocationView } from './domain/types';
@@ -138,6 +140,7 @@ export class LiveService {
     if (Date.now() - Date.parse(at) > this.config.locationTtlSeconds * 1000) return;
     const location: CourierLocation = { lat, lng, speedKmh: typeof p.speedKmh === 'number' ? p.speedKmh : null, at };
     if (await this.store.setLocation(courierId, location, this.config.locationTtlSeconds)) {
+      courierLocations.inc();
       await this.store.publish({ kind: 'location', courierId, location });
     }
   }
@@ -165,6 +168,18 @@ export class LiveService {
       throw new AppError(410, 'LINK_CLOSED', closedMessage(link.status), { status: link.status });
     }
     return this.buildView(link);
+  }
+
+  /**
+   * Gönderi takip sayfası için: takip numarasından, kullanıcının canlı izleyebileceği gönderi kimliği.
+   * Yalnızca gönderici (veya yönetici) görür; başkasının paketi için ya da dağıtımda değilse aynı "yok" yanıtı döner,
+   * böylece takip numarası denenerek kimin paketinin yolda olduğu anlaşılamaz.
+   */
+  async shipmentIdByTracking(trackingNumber: string, user: AuthUser): Promise<{ shipmentId: string }> {
+    const link = await this.store.getLinkByTrackingNumber(trackingNumber);
+    const visible = link && link.status === 'ACTIVE' && Date.parse(link.expiresAt) > Date.now() && (user.role === 'admin' || link.customerId === user.id);
+    if (!visible) throw AppError.notFound('LIVE_NOT_AVAILABLE', 'Bu gönderi şu anda dağıtımda değil');
+    return { shipmentId: link.shipmentId };
   }
 
   async linkForAccess(token: string): Promise<LinkRecord | null> {

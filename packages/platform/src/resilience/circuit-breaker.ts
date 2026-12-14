@@ -1,3 +1,5 @@
+import { circuitRejected, circuitState } from '../observability/metrics';
+
 export type CircuitState = 'CLOSED' | 'OPEN' | 'HALF_OPEN';
 
 export class CircuitOpenError extends Error {
@@ -37,6 +39,7 @@ export class CircuitBreaker {
     this.failureThreshold = options.failureThreshold ?? 5;
     this.resetTimeoutMs = options.resetTimeoutMs ?? 10_000;
     this.now = options.now ?? Date.now;
+    circuitState.set({ name: options.name }, 0);
   }
 
   get currentState(): CircuitState {
@@ -49,6 +52,7 @@ export class CircuitBreaker {
   async execute<T>(operation: () => Promise<T>): Promise<T> {
     const state = this.currentState;
     if (state === 'OPEN' || (state === 'HALF_OPEN' && this.trialInFlight)) {
+      circuitRejected.inc({ name: this.options.name });
       throw new CircuitOpenError(this.options.name);
     }
     if (state === 'HALF_OPEN') this.trialInFlight = true;
@@ -81,6 +85,7 @@ export class CircuitBreaker {
     if (this.state === to) return;
     const from = this.state;
     this.state = to;
+    circuitState.set({ name: this.options.name }, to === 'CLOSED' ? 0 : to === 'HALF_OPEN' ? 1 : 2);
     this.options.onStateChange?.(from, to, this.options.name);
   }
 }

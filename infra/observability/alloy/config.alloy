@@ -1,0 +1,42 @@
+// Grafana Alloy: Docker konteyner loglarını okuyup Loki'ye gönderir.
+// Yalnızca bu Compose projesinin konteynerleri izlenir; her satıra servis adı etiketi eklenir.
+discovery.docker "kargo" {
+  host = "unix:///var/run/docker.sock"
+  filter {
+    name   = "label"
+    values = ["com.docker.compose.project=kargo-takip"]
+  }
+}
+
+discovery.relabel "kargo" {
+  targets = discovery.docker.kargo.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "kargo" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.kargo.output
+  forward_to = [loki.process.kargo.receiver]
+}
+
+// Servisler JSON log yazar (pino): seviye etiket olur, iz kimliği satırın içinde kalır (Grafana iz bağlantısı için).
+// JSON olmayan satırlar (Kong, PostgreSQL vb.) olduğu gibi geçer.
+loki.process "kargo" {
+  stage.json {
+    expressions = { level = "level" }
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  forward_to = [loki.write.yerel.receiver]
+}
+
+loki.write "yerel" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

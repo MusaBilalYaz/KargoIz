@@ -271,4 +271,23 @@ describe('Gönderi servisi (uçtan uca)', () => {
       .send({ quoteId: billing.add(), sender: party('İstanbul', 'A B'), recipient: party('Ankara', 'C D') })
       .expect(403);
   });
+  it('yönetici istatistikleri durum dağılımını, hatları ve günlük sayıyı verir; yalnızca yönetici görür', async () => {
+    const { body } = await create().expect(201);
+    await http().post(`/api/shipments/${body.id}/cancel`).set('Authorization', `Bearer ${token}`).expect(200);
+    const admin = tokenFor(randomUUID(), 'admin');
+
+    await http().get('/api/admin/stats/shipments').set('Authorization', `Bearer ${token}`).expect(403);
+    const { body: stats } = await http().get('/api/admin/stats/shipments').set('Authorization', `Bearer ${admin}`).expect(200);
+
+    const total = await dataSource.getRepository(Shipment).count();
+    expect(stats.total).toBe(total);
+    expect(stats.byStatus).toHaveLength(12);
+    expect(stats.byStatus.reduce((sum: number, row: { count: number }) => sum + row.count, 0)).toBe(total);
+    expect(stats.byStatus.find((row: { status: string }) => row.status === 'CANCELLED').count).toBeGreaterThan(0);
+    expect(stats.cancelReasons[0]).toEqual({ reason: 'CUSTOMER_REQUEST', label: 'Müşteri iptal etti', count: expect.any(Number) });
+    expect(stats.topRoutes[0]).toMatchObject({ originCity: 'İstanbul', destinationCity: 'Ankara' });
+    expect(stats.perDay).toHaveLength(14);
+    expect(stats.perDay[13].created).toBe(total);
+    expect(stats.active).toBeLessThanOrEqual(total);
+  });
 });

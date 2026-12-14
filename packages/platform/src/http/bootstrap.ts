@@ -3,6 +3,7 @@ import { APP_GUARD, NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Logger } from 'nestjs-pino';
 import { AuthGuard, loadPublicKey, PUBLIC_KEY } from '../auth/auth';
+import { httpMetricsMiddleware, startMetricsServer } from '../observability/metrics';
 import { ErrorFilter } from './error.filter';
 
 export interface ServiceBootstrapOptions {
@@ -18,6 +19,7 @@ export function configureApp(app: INestApplication, options: ServiceBootstrapOpt
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
   );
+  app.use(httpMetricsMiddleware());
   app.useGlobalFilters(new ErrorFilter());
   app.enableShutdownHooks();
 
@@ -39,6 +41,7 @@ export function configureApp(app: INestApplication, options: ServiceBootstrapOpt
  * standart hata biçimi, Swagger (/docs) ve düzgün kapanma.
  */
 export async function bootstrapService(appModule: Type<unknown>, options: ServiceBootstrapOptions): Promise<void> {
+  startMetricsServer(options.serviceName);
   const app = await NestFactory.create(appModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
   configureApp(app, options);

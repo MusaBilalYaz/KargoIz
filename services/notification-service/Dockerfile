@@ -20,6 +20,8 @@ COPY services/notification-service/package.json services/notification-service/
 RUN npm ci -w @kargo/platform -w @kargo/notification-service --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /repo/packages/platform/dist packages/platform/dist
 COPY --from=build /repo/services/notification-service/dist services/notification-service/dist
+# İzleme (OpenTelemetry) kütüphaneler yüklenmeden önce başlatılır; OTEL_EXPORTER_OTLP_ENDPOINT yoksa etkisizdir.
+ENV NODE_OPTIONS="--require /repo/packages/platform/dist/observability/register.js"
 USER node
 WORKDIR /repo/services/notification-service
 EXPOSE 3000

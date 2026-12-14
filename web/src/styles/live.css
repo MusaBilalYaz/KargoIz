@@ -15,7 +15,8 @@
 
 .live__facts {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Dar yan sütunda takip numarası komşu alana taşmasın diye sütun sayısı genişliğe göre belirlenir */
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 16px 24px;
   margin: 0;
 }
@@ -239,6 +240,14 @@ html:has(dialog.map-dialog[open]) {
   stroke: var(--route);
 }
 
+.map-route--return {
+  stroke: var(--ink-faint);
+}
+
+.map-marker--wide > span {
+  border-radius: 999px;
+}
+
 .map-route-casing {
   stroke: var(--surface);
 }
@@ -360,6 +369,9 @@ html:has(dialog.map-dialog[open]) {
   margin-bottom: 28px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
+  /* Etkin sekmenin -1px'lik alt taşması dikey kaydırma çubuğu çıkarmasın */
+  overflow-y: hidden;
+  scrollbar-width: thin;
 }
 
 .subnav a {
@@ -442,4 +454,62 @@ details > summary {
   .live__facts dd.mono {
     font-size: var(--step--1);
   }
+}
+
+/* --- Sayfalama */
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.pager__buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pager__page {
+  min-width: 56px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* --- Arama vurgusu */
+mark.hit {
+  background: var(--signal);
+  color: #14181f;
+  padding: 0 2px;
+  border-radius: 3px;
+  box-decoration-break: clone;
+}
+
+.stop-list li.is-hit {
+  background: color-mix(in srgb, var(--signal) 24%, transparent);
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.stop-list.has-hits li:not(.is-hit) {
+  opacity: 0.5;
+}
+
+.courier-card.is-hit {
+  outline: 2px solid var(--signal);
+}
+
+.map-marker.is-hit {
+  z-index: 1000 !important;
+}
+
+.map-marker.is-hit > span {
+  background: var(--signal);
+  color: #14181f;
+  border-color: #14181f;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--signal) 45%, transparent);
 }

@@ -49,8 +49,18 @@ async function waitFor(description, probe, timeoutMs = 20_000) {
 
 const PARCEL = { originCity: 'İstanbul', destinationCity: 'Ankara', weightKg: 2, lengthCm: 30, widthCm: 20, heightCm: 15 };
 const MEASURED = { weightKg: 2, lengthCm: 30, widthCm: 20, heightCm: 15 };
-const party = (name, city, district) => ({ name, phone: '05551112233', city, district, addressLine: 'Örnek Mah. Deneme Sok. No: 1' });
-const RECIPIENTS = [['Mehmet Demir', 'Çankaya'], ['Zeynep Acar', 'Çankaya'], ['Ali Veli Kara', 'Çankaya'], ['Elif Sönmez', 'Çankaya'], ['Hasan Polat', 'Çankaya'], ['Gül Aydın', 'Çankaya'], ['Can Öztürk', 'Çankaya'], ['Ayten Er', 'Çankaya']];
+const party = (name, city, district, addressLine = 'Örnek Mah. Deneme Sok. No: 1') => ({ name, phone: '05551112233', city, district, addressLine });
+// Farklı ilçe ve sokaklar: rota ve harita demosunda duraklar aynı noktaya yığılmasın (koordinat ilçe ve adresten türetilir).
+const RECIPIENTS = [
+  ['Mehmet Demir', 'Çankaya', 'Kızılay Mah. Atatürk Blv. No: 21'],
+  ['Zeynep Acar', 'Keçiören', 'Etlik Mah. Fatih Cad. No: 8'],
+  ['Ali Veli Kara', 'Yenimahalle', 'Batıkent Mah. İstasyon Sok. No: 14'],
+  ['Elif Sönmez', 'Mamak', 'Mutlu Mah. Gül Sok. No: 3'],
+  ['Hasan Polat', 'Etimesgut', 'Eryaman Mah. Çınar Cad. No: 27'],
+  ['Gül Aydın', 'Altındağ', 'Ulus Mah. Hisarpark Cad. No: 6'],
+  ['Can Öztürk', 'Çankaya', 'Bahçelievler Mah. 7. Cad. No: 12'],
+  ['Ayten Er', 'Sincan', 'Fatih Mah. Lale Sok. No: 9'],
+];
 let n = 0;
 
 const customer = { email: 'musteri@kargo.local', password: DEMO_PASSWORD, fullName: 'Ayşe Yılmaz' };
@@ -71,11 +81,11 @@ const dispatch = (method, path, token, body) => call(method, `/api/dispatch${pat
 const move = (token, trackingNumber, type) => dispatch('POST', '/movements', token, { trackingNumber, type });
 
 async function openShipment() {
-  const [name, district] = RECIPIENTS[n++ % RECIPIENTS.length];
+  const [name, district, addressLine] = RECIPIENTS[n++ % RECIPIENTS.length];
   const { data: quote } = await call('POST', '/api/quotes', { body: PARCEL, expect: 201 });
   const { data: shipment } = await call('POST', '/api/shipments', {
     token: buyer,
-    body: { quoteId: quote.quoteId, sender: party('Ayşe Yılmaz', 'İstanbul', 'Kadıköy'), recipient: party(name, 'Ankara', district) },
+    body: { quoteId: quote.quoteId, sender: party('Ayşe Yılmaz', 'İstanbul', 'Kadıköy'), recipient: party(name, 'Ankara', district, addressLine) },
     expect: 201,
   });
   await waitFor('ödeme kaydı', async () => ({ done: (await call('GET', `/api/payments/${shipment.id}`, { token: buyer })).status === 200 }));

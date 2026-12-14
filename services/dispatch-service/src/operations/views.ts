@@ -73,10 +73,12 @@ export interface RouteView {
   totalDistanceKm: number;
   returnDistanceKm: number;
   /**
-   * Depodan çıkıp duraklardan geçerek depoya dönen yol çizgisi, [enlem, boylam] çiftleri. null ise yol
+   * Depodan çıkıp son durağa kadar duraklardan geçen yol çizgisi, [enlem, boylam] çiftleri. null ise yol
    * hesaplanamadı ve arayüz durakları düz çizgiyle birleştirir.
    */
   geometry: [number, number][] | null;
+  /** Son duraktan depoya dönüş yolu; gidiş yolundan farklı olabilir (tek yönlü sokaklar). */
+  returnGeometry: [number, number][] | null;
   /** ROAD ise mesafeler karayoluna göre, STRAIGHT ise kuş uçuşu hesaplanmıştır; null: yol servisine ulaşılamadı. */
   pathSource: 'ROAD' | 'STRAIGHT' | null;
   /** Araç kapasitesine sığmadığı için sıraya alınmayan görevler. */

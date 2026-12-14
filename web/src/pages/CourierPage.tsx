@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { RoutePanel } from '../components/RoutePanel';
 import { ErrorNotice, Field, Spinner } from '../components/ui';
 import { api } from '../lib/api';
@@ -25,6 +25,22 @@ export function CourierPage() {
     },
   });
   const [route, setRoute] = useState<RouteView | null>(null);
+
+  // Hesaplanmış rota varsa, bir paket teslim edildiğinde ya da edilemediğinde harita ve sıra kendiliğinden yenilenir
+  const openTaskCount = tasks.data?.filter((task) => task.status === 'ASSIGNED' || task.status === 'OUT_FOR_DELIVERY').length ?? 0;
+  const onTaskFinished = () => {
+    if (!route) return;
+    if (openTaskCount <= 1) setRoute(null);
+    else plan.mutate();
+  };
+
+  // Rota yeniden hesaplanırken bile biten paketin durağı hemen listeden ve haritadan kalkar
+  const visibleRoute = useMemo(() => {
+    if (!route || !tasks.data) return route;
+    const open = new Set(tasks.data.filter((task) => task.status === 'ASSIGNED' || task.status === 'OUT_FOR_DELIVERY').map((task) => task.id));
+    const stops = route.stops.filter((stop) => open.has(stop.taskId));
+    return stops.length === route.stops.length ? route : { ...route, stops };
+  }, [route, tasks.data]);
 
   if (me.isPending || tasks.isPending) return <Spinner />;
   if (me.error) return <ErrorNotice error={me.error} />;
@@ -60,7 +76,7 @@ export function CourierPage() {
       <ErrorNotice error={plan.error} />
 
       <div className="stack stack--sections">
-      {route && assigned.length + active.length > 0 ? <RoutePanel route={route} /> : null}
+      {visibleRoute && assigned.length + active.length > 0 ? <RoutePanel route={visibleRoute} updating={plan.isPending} /> : null}
       {tasks.data.length === 0 ? (
         <div className="empty">
           <h2 style={{ fontSize: 'var(--step-2)' }}>Şu an size atanmış paket yok</h2>
@@ -74,7 +90,7 @@ export function CourierPage() {
             Dağıtımdaki paketler
           </h2>
           {active.map((task) => (
-            <TaskCard key={task.id} task={task} />
+            <TaskCard key={task.id} task={task} onFinished={onTaskFinished} />
           ))}
         </section>
       ) : null}
@@ -85,7 +101,7 @@ export function CourierPage() {
             Dağıtıma çıkmayı bekleyenler
           </h2>
           {assigned.map((task) => (
-            <TaskCard key={task.id} task={task} />
+            <TaskCard key={task.id} task={task} onFinished={onTaskFinished} />
           ))}
         </section>
       ) : null}
@@ -94,13 +110,16 @@ export function CourierPage() {
   );
 }
 
-function TaskCard({ task }: { task: TaskView }) {
+function TaskCard({ task, onFinished }: { task: TaskView; onFinished: () => void }) {
   const client = useQueryClient();
   const [mode, setMode] = useState<'deliver' | 'fail' | null>(null);
   const [receivedBy, setReceivedBy] = useState(task.recipient.name);
   const [relationship, setRelationship] = useState<string>('SELF');
   const [reason, setReason] = useState<string>('RECIPIENT_ABSENT');
-  const done = () => client.invalidateQueries({ queryKey: ['courier-tasks'] });
+  const done = () => {
+    onFinished();
+    return client.invalidateQueries({ queryKey: ['courier-tasks'] });
+  };
 
   const deliver = useMutation({
     mutationFn: () => api.post(`/courier/tasks/${task.id}/deliver`, { receivedBy: receivedBy.trim(), relationship }),

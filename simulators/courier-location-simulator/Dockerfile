@@ -20,6 +20,8 @@ COPY simulators/courier-location-simulator/package.json simulators/courier-locat
 RUN npm ci -w @kargo/platform -w @kargo/courier-simulator --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /repo/packages/platform/dist packages/platform/dist
 COPY --from=build /repo/simulators/courier-location-simulator/dist simulators/courier-location-simulator/dist
+# İzleme (OpenTelemetry) kütüphaneler yüklenmeden önce başlatılır; OTEL_EXPORTER_OTLP_ENDPOINT yoksa etkisizdir.
+ENV NODE_OPTIONS="--require /repo/packages/platform/dist/observability/register.js"
 USER node
 WORKDIR /repo/simulators/courier-location-simulator
 CMD ["node", "dist/main.js"]

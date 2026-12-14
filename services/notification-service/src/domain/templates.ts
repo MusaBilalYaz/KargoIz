@@ -266,7 +266,10 @@ function smsText(kind: string, data: Record<string, unknown>, ctx: RenderContext
     case 'OUT_FOR_DELIVERY':
       return `KargoIz: ${no} numaralı kargonuz dağıtıma çıktı. Bugün teslim edilmesi için adreste bulunun.`;
     case 'TRACKING_LINK':
-      return `KargoIz: Kuryenizi canlı izleyin: ${ctx.baseUrl}/izle/${data.token}`;
+      // Canlı izleme ayrı bir sayfa değil, gönderi takip sayfasının bir parçasıdır; süreli anahtar `k` ile taşınır
+      return ctx.trackingNumber
+        ? `KargoIz: Kuryenizi canlı izleyin: ${ctx.baseUrl}/takip/${ctx.trackingNumber}?k=${data.token}`
+        : `KargoIz: Kuryenizi canlı izleyin: ${ctx.baseUrl}/izle/${data.token}`;
     case 'DELIVERED':
       return `KargoIz: ${no} numaralı kargonuz ${data.deliveryType === 'BRANCH' ? 'şubede' : 'adreste'} teslim edildi.`;
     case 'DELIVERY_FAILED': {

@@ -9,6 +9,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { NOTIFICATION_ENTITIES, NOTIFICATION_MIGRATIONS } from '../src/app.module';
 import { EmailMessage, Mailer, MAILER, SMS_GATEWAY, SmsGateway, SmsMessage } from '../src/delivery/transports';
+import { Notification } from '../src/domain/entities';
 import { NotificationModule } from '../src/notification.module';
 import { NotificationService } from '../src/notifications/notification.service';
 
@@ -137,7 +138,7 @@ describe('Bildirim servisi (uçtan uca)', () => {
     const link = createEvent(EVENTS.LiveTrackingLinkCreated, shipmentId, { shipmentId, trackingNumber, token: 'tok.en', expiresAt: new Date().toISOString() });
     await service.handleEvent(link);
     await service.deliverDue();
-    expect((sms.sent.at(-1) as SmsMessage).text).toContain('/izle/tok.en');
+    expect((sms.sent.at(-1) as SmsMessage).text).toContain(`/takip/${trackingNumber}?k=tok.en`);
   });
 
   it('e-posta sunucusu kapalıyken bildirim beklemede kalır, açılınca gönderilir', async () => {
@@ -178,15 +179,43 @@ describe('Bildirim servisi (uçtan uca)', () => {
   });
 
   describe('GET /api/notifications', () => {
-    it('yönetici kayıtları listeler', async () => {
-      const response = await request(app.getHttpServer()).get('/api/notifications?limit=5').set('Authorization', `Bearer ${adminToken}`).expect(200);
-      expect(response.body.length).toBeGreaterThan(0);
-      expect(response.body.length).toBeLessThanOrEqual(5);
+    it('yönetici kayıtları sayfa sayfa listeler', async () => {
+      const first = await request(app.getHttpServer()).get('/api/notifications?pageSize=5').set('Authorization', `Bearer ${adminToken}`).expect(200);
+      expect(first.body.items.length).toBeGreaterThan(0);
+      expect(first.body.items.length).toBeLessThanOrEqual(5);
+      expect(first.body).toMatchObject({ page: 1, pageSize: 5 });
+      expect(first.body.total).toBeGreaterThanOrEqual(first.body.items.length);
+
+      const second = await request(app.getHttpServer()).get('/api/notifications?pageSize=5&page=2').set('Authorization', `Bearer ${adminToken}`).expect(200);
+      const firstIds = new Set(first.body.items.map((n: { id: string }) => n.id));
+      expect(second.body.page).toBe(2);
+      expect(second.body.items.every((n: { id: string }) => !firstIds.has(n.id))).toBe(true);
+    });
+
+    it('varsayılan sayfa boyutu 20 kayıttır', async () => {
+      const response = await request(app.getHttpServer()).get('/api/notifications').set('Authorization', `Bearer ${adminToken}`).expect(200);
+      expect(response.body.pageSize).toBe(20);
+      expect(response.body.items.length).toBeLessThanOrEqual(20);
     });
 
     it('filtreler çalışır', async () => {
       const response = await request(app.getHttpServer()).get('/api/notifications?status=SENT&channel=SMS').set('Authorization', `Bearer ${adminToken}`).expect(200);
-      expect(response.body.every((n: { channel: string; status: string }) => n.channel === 'SMS' && n.status === 'SENT')).toBe(true);
+      expect(response.body.items.length).toBeGreaterThan(0);
+      expect(response.body.items.every((n: { channel: string; status: string }) => n.channel === 'SMS' && n.status === 'SENT')).toBe(true);
+    });
+
+    it('takip numarasına göre süzer: tam, biçimli ve kısmi numara', async () => {
+      const get = (q: string) => request(app.getHttpServer()).get(`/api/notifications?trackingNumber=${encodeURIComponent(q)}`).set('Authorization', `Bearer ${adminToken}`);
+      const full = await get(trackingNumber).expect(200);
+      expect(full.body.items.length).toBeGreaterThan(0);
+      expect(full.body.items.every((n: { trackingNumber: string }) => n.trackingNumber === trackingNumber)).toBe(true);
+      const formatted = await get(trackingNumber.replace(/^(KT)(\d{4})(\d{4})(\d{4})$/, '$1 $2 $3 $4').toLowerCase()).expect(200);
+      expect(formatted.body.total).toBe(full.body.total);
+      const partial = await get(trackingNumber.slice(-4)).expect(200);
+      expect(partial.body.items.some((n: { trackingNumber: string }) => n.trackingNumber === trackingNumber)).toBe(true);
+      const none = await get('KT999999999999').expect(200);
+      expect(none.body).toMatchObject({ items: [], total: 0 });
+      await get('KT%27;--').expect(400);
     });
 
     it('geçersiz filtre 400 döner', async () => {
@@ -196,6 +225,24 @@ describe('Bildirim servisi (uçtan uca)', () => {
     it('müşteri erişemez, anonim 401 alır', async () => {
       await request(app.getHttpServer()).get('/api/notifications').set('Authorization', `Bearer ${tokenFor('customer')}`).expect(403);
       await request(app.getHttpServer()).get('/api/notifications').expect(401);
+    });
+  });
+  describe('yönetici istatistikleri', () => {
+    it('kanala göre sonuçları, başarı oranını ve günlük sayıları verir; yalnızca yönetici görür', async () => {
+      const http = () => request(app.getHttpServer());
+      await http().get('/api/admin/stats/notifications').set('Authorization', `Bearer ${tokenFor('customer')}`).expect(403);
+      const { body } = await http().get('/api/admin/stats/notifications').set('Authorization', `Bearer ${adminToken}`).expect(200);
+
+      const total = await dataSource.getRepository(Notification).count();
+      expect(total).toBeGreaterThan(0);
+      expect(body.total).toBe(total);
+      expect(body.byChannel.map((row: { channel: string }) => row.channel)).toEqual(['EMAIL', 'SMS']);
+      expect(body.byChannel.reduce((sum: number, row: { sent: number }) => sum + row.sent, 0)).toBeGreaterThan(0);
+      expect(body.successRate).toBeGreaterThan(0);
+      expect(body.successRate).toBeLessThanOrEqual(1);
+      expect(body.averageDeliverySeconds).toBeGreaterThanOrEqual(0);
+      expect(body.byKind.length).toBeGreaterThan(0);
+      expect(body.perDay).toHaveLength(14);
     });
   });
 });

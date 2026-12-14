@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DynamicModule } from '@nestjs/common';
 import { LoggerModule } from 'nestjs-pino';
 import pino from 'pino';
+import { activeTraceIds } from '../observability/trace';
 
 /** Loglara asla yazılmaması gereken alanlar (rapor 7.6: kart verisi, belirteçler, şifreler). */
 export const REDACTED_PATHS = [
@@ -27,8 +28,12 @@ export function loggingModule(serviceName: string): DynamicModule {
     pinoHttp: {
       name: serviceName,
       level: level(),
+      // Seviye sayı yerine ad olarak yazılır (info, warn, error); Loki'de etiket olarak okunur.
+      formatters: { level: (label: string) => ({ level: label }) },
       redact: { paths: REDACTED_PATHS, censor: '[gizlendi]' },
       genReqId: (req) => (req.headers['x-request-id'] as string | undefined) ?? randomUUID(),
+      // Etkin iz varsa trace_id ve span_id her log satırına eklenir; Grafana'da log ile iz birbirine bağlanır.
+      mixin: () => activeTraceIds(),
       customProps: (req) => {
         const traceparent = req.headers['traceparent'];
         const traceId = typeof traceparent === 'string' ? traceparent.split('-')[1] : undefined;
@@ -44,7 +49,9 @@ export function createLogger(serviceName: string, component?: string): pino.Logg
   return pino({
     name: serviceName,
     level: level(),
+    formatters: { level: (label: string) => ({ level: label }) },
     redact: { paths: REDACTED_PATHS, censor: '[gizlendi]' },
     base: component ? { component } : undefined,
+    mixin: () => activeTraceIds(),
   });
 }

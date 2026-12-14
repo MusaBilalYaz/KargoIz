@@ -21,5 +21,13 @@ awk -v keyfile="$KEY_FILE" '
   { print }
 ' "$TEMPLATE" > "$OUTPUT"
 
+# Takip sorgusunun hız sınırı: yalnızca pozitif tam sayı kabul edilir, aksi halde varsayılan (60) kullanılır
+LIMIT="${TRACKING_RATE_LIMIT_PER_MINUTE:-60}"
+case "$LIMIT" in
+  ''|*[!0-9]*|0) echo "TRACKING_RATE_LIMIT_PER_MINUTE geçersiz ('$LIMIT'), varsayılan 60 kullanılıyor" >&2; LIMIT=60 ;;
+esac
+sed -i "s/__TRACKING_RATE_LIMIT__/$LIMIT/" "$OUTPUT"
+echo "Takip sorgusu hız sınırı: IP başına dakikada $LIMIT istek"
+
 export KONG_DECLARATIVE_CONFIG="$OUTPUT"
 exec /docker-entrypoint.sh kong docker-start

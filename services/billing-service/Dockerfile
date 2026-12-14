@@ -20,6 +20,8 @@ COPY services/billing-service/package.json services/billing-service/
 RUN npm ci -w @kargo/platform -w @kargo/billing-service --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY --from=build /repo/packages/platform/dist packages/platform/dist
 COPY --from=build /repo/services/billing-service/dist services/billing-service/dist
+# İzleme (OpenTelemetry) kütüphaneler yüklenmeden önce başlatılır; OTEL_EXPORTER_OTLP_ENDPOINT yoksa etkisizdir.
+ENV NODE_OPTIONS="--require /repo/packages/platform/dist/observability/register.js"
 USER node
 WORKDIR /repo/services/billing-service
 EXPOSE 3000

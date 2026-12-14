@@ -24,6 +24,7 @@ const GROUPS: { title: string; accounts: DevAccount[] }[] = [
     title: 'Müşteri ve yönetim',
     accounts: [
       { label: 'Müşteri', email: 'musteri@kargo.local', password: DEMO_PASSWORD },
+      { label: 'Müşteri 2', email: 'musteri2@kargo.local', password: DEMO_PASSWORD },
       { label: 'Yönetici', email: ADMIN_EMAIL, password: ADMIN_PASSWORD },
     ],
   },
@@ -41,6 +42,8 @@ const GROUPS: { title: string; accounts: DevAccount[] }[] = [
     accounts: [
       { label: 'İstanbul', email: 'kurye.istanbul@kargo.local', password: DEMO_PASSWORD },
       { label: 'Ankara', email: 'kurye.ankara@kargo.local', password: DEMO_PASSWORD },
+      { label: 'Ankara 2', email: 'kurye.ankara2@kargo.local', password: DEMO_PASSWORD },
+      { label: 'İzmir', email: 'kurye.izmir@kargo.local', password: DEMO_PASSWORD },
     ],
   },
 ];

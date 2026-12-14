@@ -24,6 +24,14 @@ export class LiveController {
     return this.live.viewByShipment(shipmentId, user);
   }
 
+  @Get('lookup/:trackingNumber')
+  @ApiBearerAuth()
+  @Roles('customer', 'admin')
+  @ApiOperation({ summary: 'Takip numarasından canlı izlenebilir gönderi kimliği; yalnızca gönderici veya yönetici (takip sayfası için)' })
+  lookup(@Param('trackingNumber') trackingNumber: string, @CurrentUser() user: AuthUser): Promise<{ shipmentId: string }> {
+    return this.live.shipmentIdByTracking(trackingNumber.replace(/[\s-]/g, '').toUpperCase(), user);
+  }
+
   @Get('couriers')
   @ApiBearerAuth()
   @Roles('admin')

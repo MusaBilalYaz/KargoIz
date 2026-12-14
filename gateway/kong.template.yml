@@ -41,7 +41,7 @@ services:
           - name: rate-limiting
             config: { minute: 60, policy: local, limit_by: ip }
       - name: billing-protected
-        paths: ["/api/payments", "/api/tariffs"]
+        paths: ["/api/payments", "/api/tariffs", "/api/admin/stats/payments"]
         strip_path: false
         plugins:
           - name: jwt
@@ -59,7 +59,7 @@ services:
     url: http://shipment-service:3000
     routes:
       - name: shipments
-        paths: ["/api/shipments"]
+        paths: ["/api/shipments", "/api/admin/stats/shipments"]
         strip_path: false
         plugins:
           - name: jwt
@@ -98,9 +98,11 @@ services:
         paths: ["/api/tracking"]
         strip_path: false
         plugins:
-          # Herkese açık sorgu: takip numarası tahmin denemelerine karşı IP başına sınır
+          # Herkese açık sorgu: takip numarası tahmin denemelerine karşı IP başına sınır (NFR-09).
+          # Değer start.sh tarafından TRACKING_RATE_LIMIT_PER_MINUTE ile değiştirilir (varsayılan 60);
+          # yalnızca yük testi sırasında yükseltilir, çünkü tüm sanal kullanıcılar tek IP'den gelir.
           - name: rate-limiting
-            config: { minute: 60, policy: local, limit_by: ip }
+            config: { minute: __TRACKING_RATE_LIMIT__, policy: local, limit_by: ip }
       - name: tracking-docs
         paths: ["/docs/tracking"]
         strip_path: false
@@ -110,7 +112,7 @@ services:
     url: http://notification-service:3000
     routes:
       - name: notifications-protected
-        paths: ["/api/notifications"]
+        paths: ["/api/notifications", "/api/admin/stats/notifications"]
         strip_path: false
         plugins:
           - name: jwt
@@ -142,7 +144,7 @@ services:
           - name: rate-limiting
             config: { minute: 60, policy: local, limit_by: ip }
       - name: live-protected
-        paths: ["/api/live/shipments", "/api/live/couriers"]
+        paths: ["/api/live/shipments", "/api/live/couriers", "/api/live/lookup"]
         strip_path: false
         plugins:
           - name: jwt
@@ -175,3 +177,6 @@ plugins:
       headers: [Authorization, Content-Type, Idempotency-Key, X-Request-Id]
       exposed_headers: [X-Request-Id]
       max_age: 3600
+  # Gateway metrikleri: durum portunda (8100) /metrics olarak yayınlanır, Prometheus buradan okur
+  - name: prometheus
+    config: { status_code_metrics: true, latency_metrics: true, bandwidth_metrics: false, per_consumer: false }

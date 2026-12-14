@@ -215,6 +215,19 @@ describe('Canlı Konum servisi (uçtan uca)', () => {
       await http().get(`/api/live/shipments/${randomUUID()}`).set('Authorization', `Bearer ${customerToken}`).expect(404);
     });
 
+    it('takip numarasından canlı izlenebilir gönderi kimliği bulunur: gönderici ve yönetici bulur, başkası ve dağıtımda olmayan paket için aynı 404 döner', async () => {
+      const ownShipmentId = randomUUID();
+      await live.onOutForDelivery(outForDelivery({ shipmentId: ownShipmentId, trackingNumber: 'KT000000000777' }));
+      const mine = await http().get('/api/live/lookup/KT000000000777').set('Authorization', `Bearer ${customerToken}`).expect(200);
+      expect(mine.body).toEqual({ shipmentId: ownShipmentId });
+      const formatted = await http().get('/api/live/lookup/KT-0000-0000-0777').set('Authorization', `Bearer ${adminToken}`).expect(200);
+      expect(formatted.body).toEqual({ shipmentId: ownShipmentId });
+      const others = await http().get('/api/live/lookup/KT000000000777').set('Authorization', `Bearer ${otherCustomerToken}`).expect(404);
+      const absent = await http().get('/api/live/lookup/KT999999999999').set('Authorization', `Bearer ${customerToken}`).expect(404);
+      expect(others.body.code).toBe(absent.body.code);
+      await http().get('/api/live/lookup/KT000000000777').expect(401);
+    });
+
     it('anonim istek 401 alır', async () => {
       await http().get(`/api/live/shipments/${shipmentId}`).expect(401);
       await http().get('/api/live/couriers').expect(401);

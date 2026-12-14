@@ -553,13 +553,16 @@ describe('Şube ve Kurye servisi (uçtan uca)', () => {
       await readyForRoute('Çankaya', 'Yol Sok. No: 1');
       await readyForRoute('Keçiören', 'Yol Sok. No: 2');
       const route = (await post('/api/courier/tasks/route', courier).expect(200)).body;
-      // Yol servisine depo, sıralı duraklar ve dönüş için depo gönderilir.
-      expect(planner.pathCalls).toHaveLength(1);
-      expect(planner.pathCalls[0]).toHaveLength(4);
-      expect(planner.pathCalls[0][0]).toEqual(planner.pathCalls[0][3]);
+      // Yol servisine iki istek gider: depodan duraklara (gidiş) ve son duraktan depoya (dönüş).
+      expect(planner.pathCalls).toHaveLength(2);
+      expect(planner.pathCalls[0]).toHaveLength(3);
+      expect(planner.pathCalls[1]).toHaveLength(2);
+      expect(planner.pathCalls[1][1]).toEqual(planner.pathCalls[0][0]);
+      expect(planner.pathCalls[1][0]).toEqual(planner.pathCalls[0][2]);
       expect(route.pathSource).toBe('ROAD');
-      expect(route.geometry.length).toBeGreaterThan(4);
+      expect(route.geometry.length).toBeGreaterThan(3);
       expect(route.geometry[0]).toEqual([route.depot.lat, route.depot.lng]);
+      expect(route.returnGeometry.at(-1)).toEqual([route.depot.lat, route.depot.lng]);
       expect(route.stops.map((stop: { distanceFromPreviousKm: number }) => stop.distanceFromPreviousKm)).toEqual([1.5, 1.5]);
       expect(route.returnDistanceKm).toBe(1.5);
       expect(route.totalDistanceKm).toBe(4.5);
@@ -571,7 +574,8 @@ describe('Şube ve Kurye servisi (uçtan uca)', () => {
       const route = (await post('/api/courier/tasks/route', courier).expect(200)).body;
       expect(route.optimized).toBe(true);
       expect(route.pathSource).toBe('STRAIGHT');
-      expect(route.geometry).toHaveLength(3);
+      expect(route.geometry).toHaveLength(2);
+      expect(route.returnGeometry).toHaveLength(2);
       expect(route.totalDistanceKm).toBeGreaterThan(0);
     });
 
@@ -581,6 +585,7 @@ describe('Şube ve Kurye servisi (uçtan uca)', () => {
       const route = (await post('/api/courier/tasks/route', courier).expect(200)).body;
       expect(route.optimized).toBe(true);
       expect(route.geometry).toBeNull();
+      expect(route.returnGeometry).toBeNull();
       expect(route.pathSource).toBeNull();
       expect(route.stops).toHaveLength(1);
     });
@@ -615,6 +620,39 @@ describe('Şube ve Kurye servisi (uçtan uca)', () => {
       } finally {
         planner.optimize = original;
       }
+    });
+
+    it('bir paket teslim edilince yeniden hesaplanan rota kalan duraklara göre kısalır', async () => {
+      await readyForRoute('Çankaya', 'Birinci Sok. No: 1');
+      await readyForRoute('Keçiören', 'İkinci Sok. No: 2');
+      await readyForRoute('Yenimahalle', 'Üçüncü Sok. No: 3');
+      const before = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+      expect(before.stops).toHaveLength(3);
+      await post('/api/courier/tasks/start', courier).expect(200);
+
+      await post(`/api/courier/tasks/${before.stops[0].taskId}/deliver`, courier, { receivedBy: 'Fatma Demir', relationship: 'SELF' }).expect(200);
+      const after = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+      expect(after.stops).toHaveLength(2);
+      expect(after.stops.map((stop: { sequence: number }) => stop.sequence)).toEqual([1, 2]);
+      expect(after.stops.some((stop: { taskId: string }) => stop.taskId === before.stops[0].taskId)).toBe(false);
+      expect(after.totalDistanceKm).toBeLessThan(before.totalDistanceKm);
+      // Teslim edilen görevin sırası dağıtım listesinden de kalkar; kalanlar 1..2 yeniden numaralanır
+      const tasks = (await get('/api/courier/tasks', courier).expect(200)).body as { routeSequence: number }[];
+      expect(tasks.map((task) => task.routeSequence)).toEqual([1, 2]);
+    });
+
+    it('aynı adresteki duraklardan biri teslim edilince toplam mesafe değişmez (yalnızca durak sayısı azalır)', async () => {
+      planner.roads = 'STRAIGHT';
+      await readyForRoute('Çankaya', 'Aynı Sok. No: 9');
+      await readyForRoute('Çankaya', 'Aynı Sok. No: 9');
+      await readyForRoute('Keçiören', 'Başka Sok. No: 4');
+      const before = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+      await post('/api/courier/tasks/start', courier).expect(200);
+      const sameAddress = before.stops.filter((stop: { addressLine: string }) => stop.addressLine === 'Aynı Sok. No: 9');
+      await post(`/api/courier/tasks/${sameAddress[0].taskId}/deliver`, courier, { receivedBy: 'Fatma Demir', relationship: 'SELF' }).expect(200);
+      const after = (await post('/api/courier/tasks/route', courier).expect(200)).body;
+      expect(after.stops).toHaveLength(2);
+      expect(after.totalDistanceKm).toBe(before.totalDistanceKm);
     });
 
     it('görevi olmayan kurye için boş rota döner; başka roller erişemez', async () => {

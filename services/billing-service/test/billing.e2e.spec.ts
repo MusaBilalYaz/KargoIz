@@ -472,4 +472,31 @@ describe('Fiyat ve Ödeme servisi (uçtan uca)', () => {
       expect(await dataSource.getRepository(AdditionalCharge).countBy({ shipmentId })).toBe(0);
     });
   });
+  describe('yönetici istatistikleri', () => {
+    it('tahsilat, iade ve deneme sonuçlarını toplar; yalnızca yönetici görür', async () => {
+      const refunded = await requestShipment();
+      await pay(refunded).expect(200);
+      await payments.onShipmentCancelled(createEvent(EVENTS.ShipmentCancelled, refunded, { shipmentId: refunded, reason: 'CUSTOMER_REQUEST' }));
+      const declined = await requestShipment();
+      await pay(declined, declinedCard).expect(402);
+
+      const admin = `Bearer ${tokenFor(randomUUID(), 'admin')}`;
+      await http().get('/api/admin/stats/payments').set('Authorization', `Bearer ${tokenFor(randomUUID(), 'customer')}`).expect(403);
+      const { body } = await http().get('/api/admin/stats/payments').set('Authorization', admin).expect(200);
+
+      const paid = await dataSource.getRepository(Payment).count({ where: { status: 'PAID' } });
+      const gone = await dataSource.getRepository(Payment).count({ where: { status: 'REFUNDED' } });
+      expect(body.byStatus.find((row: { status: string }) => row.status === 'PAID').count).toBe(paid);
+      expect(body.byStatus.find((row: { status: string }) => row.status === 'REFUNDED').count).toBe(gone);
+      expect(body.collectedKurus).toBeGreaterThan(0);
+      expect(body.refundedKurus).toBeGreaterThan(0);
+      expect(body.netKurus).toBe(body.collectedKurus - body.refundedKurus);
+      expect(body.attemptSuccessRate).toBeGreaterThan(0);
+      expect(body.attemptSuccessRate).toBeLessThan(1);
+      expect(body.declineReasons.length).toBeGreaterThan(0);
+      expect(body.perDay).toHaveLength(14);
+      expect(body.perDay[13].payments).toBeGreaterThan(0);
+      expect(body.perDay[13].refundedKurus).toBe(body.refundedKurus);
+    });
+  });
 });

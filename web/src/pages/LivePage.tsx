@@ -1,18 +1,26 @@
-import { useParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { Navigate, useParams } from 'react-router';
 import { LiveTracker } from '../components/LiveTracker';
+import { Spinner } from '../components/ui';
+import { api, ApiError } from '../lib/api';
+import type { LiveView } from '../lib/types';
 
-/** Alıcının SMS ile aldığı süreli bağlantı: giriş gerektirmez, yalnızca paket dağıtımdayken açıktır (FR-29). */
+/**
+ * Eski biçimdeki canlı izleme bağlantısı (/izle/<anahtar>). Canlı izleme artık gönderi takip sayfasının parçasıdır;
+ * daha önce gönderilmiş bağlantılar çalışmaya devam etsin diye takip sayfasına yönlendirilir. Anahtar geçersizse
+ * açıklama burada gösterilir.
+ */
 export function LivePage() {
   const { token = '' } = useParams();
-  return (
-    <>
-      <div className="page-head">
-        <div>
-          <h1 style={{ fontSize: 'var(--step-5)' }}>Kuryenizi canlı izleyin</h1>
-          <p className="muted">Paketiniz dağıtımdayken kuryenin konumu burada görünür. Teslimat tamamlanınca bu bağlantı kapanır.</p>
-        </div>
-      </div>
-      <LiveTracker source={{ kind: 'link', token }} />
-    </>
-  );
+  const view = useQuery({
+    queryKey: ['live-redirect', token],
+    queryFn: () => api.get<LiveView>(`/live/links/${encodeURIComponent(token)}`, { auth: false }),
+    retry: false,
+  });
+
+  if (view.isPending) return <Spinner label="Bağlantı açılıyor" />;
+  if (view.data) return <Navigate to={`/takip/${view.data.trackingNumber}?k=${encodeURIComponent(token)}`} replace />;
+  const closedFor = view.error instanceof ApiError && view.error.status === 410 ? (view.error.details?.trackingNumber as string | undefined) : undefined;
+  if (closedFor) return <Navigate to={`/takip/${closedFor}`} replace />;
+  return <LiveTracker source={{ kind: 'link', token }} />;
 }

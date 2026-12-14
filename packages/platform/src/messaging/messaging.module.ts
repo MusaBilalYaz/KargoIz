@@ -10,8 +10,10 @@ import {
   Provider,
 } from '@nestjs/common';
 import type { Kafka, Producer } from 'kafkajs';
-import { DataSource } from 'typeorm';
+import { DataSource, IsNull } from 'typeorm';
 import { createKafka, createProducer } from '../kafka/kafka';
+import { registerGauge } from '../observability/metrics';
+import { OutboxMessage } from '../outbox/outbox-message.entity';
 import { OutboxPublisher } from '../outbox/outbox';
 
 export const KAFKA = Symbol('KAFKA');
@@ -30,6 +32,10 @@ class OutboxRunner implements OnApplicationBootstrap, OnApplicationShutdown {
   ) {}
 
   onApplicationBootstrap(): void {
+    // Yayınlanmayı bekleyen olay sayısı: sürekli artıyorsa Kafka'ya ulaşılamıyor demektir.
+    registerGauge('outbox_pending_messages', 'Outbox tablosunda yayınlanmayı bekleyen olay sayısı', () =>
+      this.dataSource.getRepository(OutboxMessage).count({ where: { sentAt: IsNull() } }),
+    );
     this.publisher = new OutboxPublisher(this.dataSource, this.producer, {
       onError: (error) => this.logger.warn({ err: error }, 'Outbox yayını başarısız, yeniden denenecek'),
     });

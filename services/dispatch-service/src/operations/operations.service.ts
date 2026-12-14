@@ -340,7 +340,7 @@ export class OperationsService {
     const stops = tasks.map(stopOf);
     const base = { depot: { name: branch.name, ...depot } };
     if (stops.length === 0) {
-      return { ...base, optimized: true, solver: null, stops: [], totalDistanceKm: 0, returnDistanceKm: 0, geometry: null, pathSource: null, unscheduled: [], message: null };
+      return { ...base, optimized: true, solver: null, stops: [], totalDistanceKm: 0, returnDistanceKm: 0, geometry: null, returnGeometry: null, pathSource: null, unscheduled: [], message: null };
     }
 
     let result: RouteResult | null = null;
@@ -369,15 +369,24 @@ export class OperationsService {
       }
     });
 
-    // Sıralı noktalar arasındaki gerçek yol. Yol servisi (ya da Rota servisi) yanıt vermezse düz çizgiyle devam edilir.
-    const waypoints = [depot, ...orderedIds.map((taskId) => (byTaskId.get(taskId) as (typeof stops)[number]) as LatLng), depot];
-    let road: RoadPath | null = null;
-    try {
-      road = await this.routePlanner.path(waypoints);
-    } catch {
-      road = null;
-    }
-    const byRoad = road?.source === 'ROAD' && road.legs.length === waypoints.length - 1 ? road : null;
+    // Sıralı noktalar arasındaki gerçek yol: depodan son durağa (gidiş) ve son duraktan depoya (dönüş) ayrı istenir;
+    // böylece harita dönüşü farklı çizebilir. Yol servisi yanıt vermezse düz çizgiyle devam edilir.
+    const orderedStops = orderedIds.map((taskId) => byTaskId.get(taskId) as (typeof stops)[number] as LatLng);
+    const safePath = async (points: LatLng[]): Promise<RoadPath | null> => {
+      try {
+        return await this.routePlanner.path(points);
+      } catch {
+        return null;
+      }
+    };
+    const [outbound, back] =
+      orderedStops.length > 0
+        ? await Promise.all([safePath([depot, ...orderedStops]), safePath([orderedStops[orderedStops.length - 1], depot])])
+        : [null, null];
+    const byRoad =
+      outbound?.source === 'ROAD' && back?.source === 'ROAD' && outbound.legs.length === orderedStops.length && back.legs.length === 1
+        ? { legs: [...outbound.legs, ...back.legs] }
+        : null;
 
     let previous = depot;
     let totalKm = 0;
@@ -412,8 +421,9 @@ export class OperationsService {
       stops: views,
       totalDistanceKm: byRoad ? Math.round((totalKm + returnKm) * 100) / 100 : result ? result.totalDistanceKm : Math.round((totalKm + returnKm) * 100) / 100,
       returnDistanceKm: returnKm,
-      geometry: road ? road.geometry : null,
-      pathSource: road ? road.source : null,
+      geometry: outbound ? outbound.geometry : null,
+      returnGeometry: back ? back.geometry : null,
+      pathSource: outbound ? (byRoad ? 'ROAD' : 'STRAIGHT') : null,
       unscheduled,
       message: result
         ? unscheduled.length > 0

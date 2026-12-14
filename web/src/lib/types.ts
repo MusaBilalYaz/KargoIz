@@ -218,8 +218,10 @@ export interface RouteView {
   stops: RouteStop[];
   totalDistanceKm: number;
   returnDistanceKm: number;
-  /** Depodan çıkıp duraklardan geçerek depoya dönen yol, [enlem, boylam] çiftleri. null: hesaplanamadı. */
+  /** Depodan çıkıp son durağa kadar duraklardan geçen yol, [enlem, boylam] çiftleri. null: hesaplanamadı. */
   geometry: [number, number][] | null;
+  /** Son duraktan depoya dönüş yolu (gidişten farklı olabilir). */
+  returnGeometry: [number, number][] | null;
   /** ROAD: karayolu; STRAIGHT: kuş uçuşu; null: yol çizgisi alınamadı. */
   pathSource: 'ROAD' | 'STRAIGHT' | null;
   unscheduled: { taskId: string; trackingNumber: string; desi: number }[];
@@ -285,4 +287,47 @@ export interface NotificationRecord {
   lastError: string | null;
   createdAt: string;
   sentAt: string | null;
+}
+
+export interface NotificationPage {
+  items: NotificationRecord[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+/** Yönetici istatistik uçlarının yanıtları (Gönderi, Fiyat ve Ödeme, Bildirim servisleri). Tutarlar kuruştur. */
+export interface ShipmentStats {
+  generatedAt: string;
+  total: number;
+  active: number;
+  deliveredShare: number | null;
+  byStatus: { status: ShipmentStatus; label: string; count: number }[];
+  cancelReasons: { reason: string; label: string; count: number }[];
+  topRoutes: { originCity: string; destinationCity: string; count: number }[];
+  perDay: { date: string; created: number }[];
+}
+
+export interface PaymentStats {
+  generatedAt: string;
+  collectedKurus: number;
+  refundedKurus: number;
+  netKurus: number;
+  additionalChargeKurus: number;
+  additionalChargeCount: number;
+  byStatus: { status: 'PENDING' | 'PROCESSING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'REFUNDED'; count: number; amountKurus: number }[];
+  attempts: { status: 'SUCCEEDED' | 'DECLINED' | 'UNKNOWN' | 'PENDING'; count: number }[];
+  attemptSuccessRate: number | null;
+  declineReasons: { code: string; count: number }[];
+  perDay: { date: string; collectedKurus: number; refundedKurus: number; payments: number }[];
+}
+
+export interface NotificationStats {
+  generatedAt: string;
+  total: number;
+  byChannel: { channel: 'EMAIL' | 'SMS'; sent: number; pending: number; failed: number }[];
+  successRate: number | null;
+  averageDeliverySeconds: number | null;
+  byKind: { kind: string; count: number }[];
+  perDay: { date: string; sent: number; failed: number }[];
 }

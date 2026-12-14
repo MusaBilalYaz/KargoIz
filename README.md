@@ -36,6 +36,7 @@ Gereksinimler: Docker Desktop ve Node.js 22 veya üzeri.
 node scripts/setup.mjs            # .env ve JWT anahtarlarını üretir
 docker compose up -d --build      # sistemi başlatır
 node scripts/seed-demo.mjs        # demo şube ve hesaplarını kurar
+node scripts/seed-scenarios.mjs   # isteğe bağlı: çok kuryeli, çok hatlı örnek gönderiler (2-4 dk)
 node scripts/smoke-test.mjs       # uçtan uca denemeyi çalıştırır
 ```
 
@@ -52,6 +53,12 @@ için [docs/GELISTIRME.md](docs/GELISTIRME.md) dosyasına bakın.
 npm install
 npm test
 ```
+
+## Yük ve kaos testi
+
+k6 yük senaryoları (`load-tests/`) ve servis kapatarak dayanıklılığı doğrulayan kaos testi
+(`node scripts/chaos-test.mjs`) rapor bölüm 8'deki sonuçları üretir. Adım adım çalıştırma
+yönergesi: [load-tests/README.md](load-tests/README.md).
 
 ## Güvenlik notu
 

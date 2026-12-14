@@ -24,6 +24,12 @@ export const DEMO_ACCOUNTS = [
   { email: 'merkez@kargo.local', fullName: 'Murat Aktarma', role: 'staff', branch: 'HUB-ESK' },
   { email: 'kurye.ankara@kargo.local', fullName: 'Kemal Yıldız', role: 'courier', branch: 'ANK-CNK' },
   { email: 'kurye.istanbul@kargo.local', fullName: 'Selin Demirci', role: 'courier', branch: 'IST-KDK' },
+  // Çok kuryeli görünümü (liste, harita, filtre ihtiyacı) denemek için ek kuryeler
+  { email: 'kurye.ankara2@kargo.local', fullName: 'Burcu Tan', role: 'courier', branch: 'ANK-CNK' },
+  { email: 'kurye.ankara3@kargo.local', fullName: 'Orhan Kılıç', role: 'courier', branch: 'ANK-CNK' },
+  { email: 'kurye.istanbul2@kargo.local', fullName: 'Murat Yalçın', role: 'courier', branch: 'IST-KDK' },
+  { email: 'kurye.izmir@kargo.local', fullName: 'Gizem Ak', role: 'courier', branch: 'IZM-KSK' },
+  { email: 'kurye.izmir2@kargo.local', fullName: 'Cem Özkan', role: 'courier', branch: 'IZM-KSK' },
 ];
 
 async function request(base, method, path, { token, body } = {}) {

@@ -430,7 +430,7 @@ console.log('\nBildirim, rota ve canlı konum');
 
 let admin;
 let live = {};
-const notifications = async (query = '') => (await call('GET', `/api/notifications?limit=200${query}`, { token: admin, expect: 200 })).data;
+const notifications = async (query = '') => (await call('GET', `/api/notifications?pageSize=100${query}`, { token: admin, expect: 200 })).data.items;
 const findNotification = (list, predicate) => list.find(predicate);
 
 await step('Yönetici giriş yapar; müşteri bildirim kayıtlarını göremez (403), kimliksiz istek 401 alır', async () => {
@@ -477,7 +477,7 @@ await step('Dağıtıma çıkışta alıcıya canlı izleme bağlantısı SMS il
     const found = findNotification(list, (n) => n.kind === 'TRACKING_LINK' && n.trackingNumber === live.shipment.trackingNumber && n.status === 'SENT');
     return { done: Boolean(found), value: found ?? null };
   }, 30_000);
-  const match = sms.body.match(/\/izle\/([A-Za-z0-9_-]+)/);
+  const match = sms.body.match(/\/takip\/KT\d+\?k=([A-Za-z0-9._-]+)/);
   if (!match) throw new Error(`SMS metninde bağlantı yok: ${sms.body}`);
   live.token = match[1];
   if (!/\*\*\*/.test(sms.recipient)) throw new Error('telefon numarası kayıtta maskelenmemiş');
@@ -529,6 +529,22 @@ await step('Teslimattan sonra bağlantı kapanır (410), gönderici ve alıcı b
   const couriers = (await call('GET', '/api/live/couriers', { token: admin, expect: 200 })).data;
   if (couriers.some((c) => c.stops.some((stop) => stop.trackingNumber === live.shipment.trackingNumber))) throw new Error('teslim edilen paket kurye durağı olarak kalmış');
   return `bildirimler: ${sent.join(', ')}`;
+});
+
+console.log('\nYönetici istatistikleri');
+
+await step('Gönderi, ödeme ve bildirim özetleri yalnızca yöneticiye açılır ve dolu gelir', async () => {
+  for (const name of ['shipments', 'payments', 'notifications']) {
+    await call('GET', `/api/admin/stats/${name}`, { token: buyer.accessToken, expect: 403 });
+    await call('GET', `/api/admin/stats/${name}`, { expect: 401 });
+  }
+  const shipments = (await call('GET', '/api/admin/stats/shipments', { token: admin, expect: 200 })).data;
+  const payments = (await call('GET', '/api/admin/stats/payments', { token: admin, expect: 200 })).data;
+  const notified = (await call('GET', '/api/admin/stats/notifications', { token: admin, expect: 200 })).data;
+  if (shipments.total < 1 || shipments.byStatus.length !== 12 || shipments.perDay.length !== 14) throw new Error('gönderi özeti eksik');
+  if (payments.collectedKurus < 1 || payments.netKurus !== payments.collectedKurus - payments.refundedKurus) throw new Error('ödeme özeti tutarsız');
+  if (notified.total < 1 || notified.byChannel.length !== 2) throw new Error('bildirim özeti eksik');
+  return `${shipments.total} gönderi, net ${(payments.netKurus / 100).toFixed(2)} TL, ${notified.total} bildirim`;
 });
 
 console.log(failures === 0 ? '\nTüm adımlar başarılı.' : `\n${failures} adım başarısız.`);

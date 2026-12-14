@@ -1,8 +1,8 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectDataSource } from '@nestjs/typeorm';
-import { EVENTS, EventEnvelope, processOnce } from '@kargo/platform';
+import { counter, EVENTS, EventEnvelope, processOnce } from '@kargo/platform';
 import { randomUUID } from 'node:crypto';
-import { DataSource, EntityManager } from 'typeorm';
+import { DataSource, EntityManager, ILike } from 'typeorm';
 import { NOTIFICATION_CONFIG, NotificationConfig } from '../config';
 import { Channel, Contact, Notification, NotificationStatus, ShipmentContact } from '../domain/entities';
 import { Draft, draftsFor, render } from '../domain/templates';
@@ -29,11 +29,22 @@ export interface NotificationView {
 export interface NotificationFilter {
   status?: NotificationStatus;
   channel?: Channel;
+  /** Takip numarasının tamamı ya da bir parçası; boşluk, tire ve küçük/büyük harf yok sayılır. */
+  trackingNumber?: string;
   limit?: number;
+}
+
+export interface NotificationPage {
+  items: NotificationView[];
+  total: number;
+  page: number;
+  pageSize: number;
 }
 
 /** İletişim bilgisi henüz gelmediği için şimdilik gönderilemeyen bildirim: sonra yeniden denenir. */
 class ContactNotYetKnown extends Error {}
+
+const notificationsTotal = counter('notifications_total', 'Bildirim gönderim sonuçları: sent, retry (yeniden denenecek), failed (vazgeçildi)', ['channel', 'kind', 'outcome']);
 
 @Injectable()
 export class NotificationService {
@@ -158,6 +169,7 @@ export class NotificationService {
         notification.recipient = maskPhone(shipment.recipientPhone);
         notification.body = message.text;
       }
+      notificationsTotal.inc({ channel: notification.channel, kind: notification.kind, outcome: 'sent' });
       notification.status = 'SENT';
       notification.sentAt = new Date();
       notification.lastError = null;
@@ -167,11 +179,13 @@ export class NotificationService {
       const reason = (error as Error).message.slice(0, 300);
       if (notification.attempts >= this.config.maxAttempts) {
         notification.status = 'FAILED';
+        notificationsTotal.inc({ channel: notification.channel, kind: notification.kind, outcome: 'failed' });
         this.logger.error(`Bildirim gönderilemedi, vazgeçildi (${notification.kind}/${notification.channel}): ${reason}`);
       } else {
         // Üstel bekleme: 5 sn, 10 sn, 20 sn ... en çok 5 dk
         const delay = Math.min(5000 * 2 ** (notification.attempts - 1), 300_000);
         notification.nextAttemptAt = new Date(now.getTime() + delay);
+        notificationsTotal.inc({ channel: notification.channel, kind: notification.kind, outcome: 'retry' });
         if (!(error instanceof ContactNotYetKnown)) this.logger.warn(`Bildirim gönderimi başarısız, yeniden denenecek (${reason})`);
       }
       notification.lastError = reason;
@@ -184,24 +198,50 @@ export class NotificationService {
 
   async list(filter: NotificationFilter): Promise<NotificationView[]> {
     const rows = await this.dataSource.getRepository(Notification).find({
-      where: { ...(filter.status ? { status: filter.status } : {}), ...(filter.channel ? { channel: filter.channel } : {}) },
+      where: this.where(filter),
       order: { createdAt: 'DESC' },
       take: Math.min(Math.max(filter.limit ?? 50, 1), 200),
     });
-    return rows.map((row) => ({
-      id: row.id,
-      kind: row.kind,
-      channel: row.channel,
-      audience: row.audience,
-      status: row.status,
-      recipient: row.recipient,
-      subject: row.subject,
-      body: row.body,
-      trackingNumber: row.trackingNumber,
-      attempts: row.attempts,
-      lastError: row.lastError,
-      createdAt: row.createdAt.toISOString(),
-      sentAt: row.sentAt?.toISOString() ?? null,
-    }));
+    return rows.map(toView);
   }
+
+  /** Yönetici ekranı için sayfalı sorgu: en yeniden eskiye, toplam kayıt sayısıyla birlikte. */
+  async search(filter: NotificationFilter, page = 1, pageSize = 20): Promise<NotificationPage> {
+    const size = Math.min(Math.max(pageSize, 1), 100);
+    const [rows, total] = await this.dataSource.getRepository(Notification).findAndCount({
+      where: this.where(filter),
+      order: { createdAt: 'DESC', id: 'DESC' },
+      skip: (Math.max(page, 1) - 1) * size,
+      take: size,
+    });
+    return { items: rows.map(toView), total, page: Math.max(page, 1), pageSize: size };
+  }
+
+  private where(filter: NotificationFilter) {
+    // Yalnızca harf ve rakam kalır; böylece LIKE'ın özel karakterleri (%, _) aramaya karışmaz
+    const tracking = filter.trackingNumber?.replace(/[\s-]/g, '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    return {
+      ...(filter.status ? { status: filter.status } : {}),
+      ...(filter.channel ? { channel: filter.channel } : {}),
+      ...(tracking ? { trackingNumber: ILike(`%${tracking}%`) } : {}),
+    };
+  }
+}
+
+function toView(row: Notification): NotificationView {
+  return {
+    id: row.id,
+    kind: row.kind,
+    channel: row.channel,
+    audience: row.audience,
+    status: row.status,
+    recipient: row.recipient,
+    subject: row.subject,
+    body: row.body,
+    trackingNumber: row.trackingNumber,
+    attempts: row.attempts,
+    lastError: row.lastError,
+    createdAt: row.createdAt.toISOString(),
+    sentAt: row.sentAt?.toISOString() ?? null,
+  };
 }
