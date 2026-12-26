@@ -191,12 +191,21 @@ export class LiveService {
     return this.store.getLinkByShipment(shipmentId);
   }
 
-  /** Yönetici haritası: yoldaki tüm kuryeler, son konumları ve durakları (FR-30). */
+  /**
+   * Yönetici haritası: yoldaki tüm kuryeler, son konumları ve durakları (FR-30).
+   * Durak kayıtları süre dolunca Redis'ten silinir ama kurye kimliği aktif listede kalabilir; durağı olmayan
+   * kurye yanıta girmez ve listeden temizlenir, böylece haritada adsız, konumsuz "hayalet" kartlar görünmez.
+   */
   async couriers(): Promise<CourierOverview[]> {
     const ids = await this.store.listActiveCourierIds();
     const overviews = await Promise.all(
-      ids.map(async (courierId): Promise<CourierOverview> => {
-        const [meta, location, stops] = await Promise.all([this.store.getCourierMeta(courierId), this.store.getLocation(courierId), this.store.getActiveStops(courierId)]);
+      ids.map(async (courierId): Promise<CourierOverview | null> => {
+        const stops = await this.store.getActiveStops(courierId);
+        if (stops.length === 0) {
+          await this.store.pruneCourierIfIdle(courierId).catch(() => undefined);
+          return null;
+        }
+        const [meta, location] = await Promise.all([this.store.getCourierMeta(courierId), this.store.getLocation(courierId)]);
         return {
           courierId,
           courierName: meta?.name ?? 'Kurye',
@@ -208,7 +217,7 @@ export class LiveService {
         };
       }),
     );
-    return overviews.sort((a, b) => a.courierName.localeCompare(b.courierName, 'tr'));
+    return overviews.filter((item): item is CourierOverview => item !== null).sort((a, b) => a.courierName.localeCompare(b.courierName, 'tr'));
   }
 
   async courierLocation(courierId: string): Promise<CourierLocation | null> {

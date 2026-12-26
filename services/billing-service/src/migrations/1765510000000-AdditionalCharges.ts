@@ -1,6 +1,7 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
 /** Şubede ölçüm beyandan yüksek çıkarsa tahsil edilen fark ücreti (FR-17) ve ödemenin hangi tekliften geldiği. */
+// Şubede ölçüm farkından doğan ücretler ayrı tabloda tutulur; ödemeye de hangi teklifle açıldığı bilgisi eklenir.
 export class AdditionalCharges1765510000000 implements MigrationInterface {
   name = 'AdditionalCharges1765510000000';
 

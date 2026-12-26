@@ -1,7 +1,7 @@
 #!/bin/bash
 # PostgreSQL konteyneri ilk kez başlarken bir kez çalışır.
 # Her servis için ayrı bir veritabanı ve yalnızca o veritabanına bağlanabilen bir kullanıcı açar
-# (servis başına veritabanı deseni, rapor 7.2 ve 7.4).
+# (servis başına veritabanı deseni, rapor 4.5 ve 5.4).
 set -euo pipefail
 
 create_service_database() {

@@ -29,6 +29,7 @@ describe('maskName', () => {
   });
 });
 
+// Takip kaydı saf bir fonksiyonla güncellenir: tekrar eden ve sırası bozuk olaylar kaydı bozmaz.
 describe('applyEvent', () => {
   it('ShipmentCreated ile kayıt açar, adları maskeler, telefon ve adresi hiç saklamaz', () => {
     const record = applyEvent(null, created()) as TrackingRecord;

@@ -42,6 +42,7 @@ export function AdminPage() {
   );
 }
 
+// Etkin/pasif düğmesi şubeyi siler değil yalnızca devre dışı bırakır; geçmiş kayıtlar bozulmaz.
 function BranchList({ branches }: { branches: Branch[] }) {
   const client = useQueryClient();
   const toggle = useMutation({
@@ -93,6 +94,7 @@ function BranchList({ branches }: { branches: Branch[] }) {
   );
 }
 
+// Yeni şube formu. Kısa kodun benzersizliğini ve ayrıntılı doğrulamayı sunucu yapar; burada yalnızca boş gönderim engellenir.
 function BranchForm() {
   const client = useQueryClient();
   const empty = { code: '', name: '', type: 'BRANCH', city: '', address: '' };
@@ -226,6 +228,7 @@ function AccountForm({ branches }: { branches: Branch[] }) {
   );
 }
 
+// Personel ve kuryeler tek tabloda gösterilir; şube adı kimlikten bulunur.
 function PeopleList({ branches, staff, couriers }: { branches: Branch[]; staff: StaffMember[]; couriers: Courier[] }) {
   const nameOf = (id: string) => branches.find((branch) => branch.id === id)?.name ?? '—';
   if (staff.length + couriers.length === 0) return null;

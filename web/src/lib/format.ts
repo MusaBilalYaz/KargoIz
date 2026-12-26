@@ -22,6 +22,7 @@ export const ZONE_LABELS = {
 /** Durum renkleri: süreç devam ediyor, tamamlandı, dikkat gerekiyor, kapandı. */
 export type StatusTone = 'progress' | 'done' | 'attention' | 'closed' | 'waiting';
 
+// Gönderi durumunu rozet rengine çevirir; liste filtreleri de bu gruplamayı kullanır.
 export function statusTone(status: ShipmentStatus): StatusTone {
   switch (status) {
     case 'PENDING_PAYMENT':

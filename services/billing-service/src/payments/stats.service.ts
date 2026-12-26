@@ -34,6 +34,8 @@ export class PaymentStatsService {
   async summary(now: Date = new Date()): Promise<PaymentStats> {
     const payments = this.dataSource.getRepository(Payment);
 
+    // Önce durumlara göre ödeme adedi ve tutarı tek sorguda toplanır. Hiç ödemesi olmayan durum da
+    // 0 olarak görünsün diye sonuç aşağıda sabit durum listesiyle eşlenir.
     const statusRows = await payments
       .createQueryBuilder('p')
       .select('p.status', 'status')
@@ -45,6 +47,8 @@ export class PaymentStatsService {
       const row = statusRows.find((candidate) => candidate.status === status);
       return { status, count: Number(row?.count ?? 0), amountKurus: Number(row?.amount ?? 0) };
     });
+    // Tahsilat: ödenmiş ve sonradan iade edilmiş ödemeler birlikte sayılır; iade edilen kısım
+    // aşağıda ayrıca toplanıp netten düşülür.
     const collectedKurus = byStatus.filter((row) => row.status === 'PAID' || row.status === 'REFUNDED').reduce((sum, row) => sum + row.amountKurus, 0);
 
     const refunds = this.dataSource.getRepository(Refund);
@@ -54,6 +58,7 @@ export class PaymentStatsService {
       .getRawOne<{ amount: string }>();
     const refundedKurus = Number(refundTotal?.amount ?? 0);
 
+    // Şubede alınan fark ücretleri ayrı bir tabloda tutulur, ödeme tutarlarına karışmaz.
     const extra = await this.dataSource
       .getRepository(AdditionalCharge)
       .createQueryBuilder('c')
@@ -69,6 +74,7 @@ export class PaymentStatsService {
       .groupBy('a.status')
       .getRawMany<{ status: AttemptStatus; count: number }>();
     const attempts = ATTEMPT_STATUSES.map((status) => ({ status, count: Number(attemptRows.find((row) => row.status === status)?.count ?? 0) }));
+    // Başarı oranı yalnızca sonuçlanmış denemelerden (başarılı + reddedilen) hesaplanır.
     const succeeded = attempts.find((row) => row.status === 'SUCCEEDED')!.count;
     const declined = attempts.find((row) => row.status === 'DECLINED')!.count;
 
@@ -83,6 +89,7 @@ export class PaymentStatsService {
       .limit(5)
       .getRawMany<{ code: string; count: number }>();
 
+    // Günlük grafik için son günlerin anahtarları üretilir; ödeme olmayan günler de 0 ile görünür.
     const days = lastDayKeys(DAYS, now);
     const from = windowStart(days);
     const paidRows = await payments

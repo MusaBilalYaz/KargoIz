@@ -3,7 +3,7 @@ import { Column, CreateDateColumn, Entity, PrimaryColumn, UpdateDateColumn } fro
 import type { Branch } from './entities';
 import { FailureReason, ReturnReason } from './labels';
 
-/** Şube ve Kurye servisinin koliyi izlediği durumlar; adlar Gönderi servisindekilerle aynıdır (rapor 5.3). */
+/** Şube ve Kurye servisinin koliyi izlediği durumlar; adlar Gönderi servisindekilerle aynıdır (rapor 3.3). */
 export type ParcelStatus =
   | 'CREATED'
   | 'ACCEPTED_AT_BRANCH'
@@ -31,7 +31,7 @@ export const PARCEL_STATUS_LABELS: Record<ParcelStatus, string> = {
   CANCELLED: 'İptal edildi',
 };
 
-/** Gönderici veya alıcı bilgisi; ShipmentCreated olayından kopyalanır (rapor 6.5). */
+/** Gönderici veya alıcı bilgisi; ShipmentCreated olayından kopyalanır (rapor 4.5). */
 export interface Party {
   name: string;
   phone: string;
@@ -185,6 +185,16 @@ export class Parcel {
   }
 
   /**
+   * Yoldaki paketin bu konuma varış kaydı yapılabilir mi? Transfer merkezleri her yoldaki paketi kabul eder;
+   * şubeler yalnızca paketin gittiği şehirde (iade yolculuğunda gönderici şehrinde) kabul eder.
+   * Hem varış kaydında hem de arayüze dönen işlem listesinde aynı kural kullanılır.
+   */
+  isHeadedTo(branch: Branch): boolean {
+    if (branch.type === 'HUB') return true;
+    return branch.city === (this.status === 'RETURNING' ? this.originCity : this.destinationCity);
+  }
+
+  /**
    * Varış kaydı: transfer merkezinde AT_HUB, doğru şehirdeki şubede AT_DESTINATION_BRANCH olur.
    * İade yolculuğunda durum RETURNING kalır; paket gönderici şehrindeki şubeye döner.
    */
@@ -192,13 +202,11 @@ export class Parcel {
     const inTransit = this.currentBranchId === null && (this.status === 'IN_TRANSIT' || this.status === 'RETURNING');
     if (!inTransit) throw wrongState(this, 'varış');
     const leg: Leg = this.status === 'RETURNING' ? 'RETURN' : 'FORWARD';
-    if (branch.type === 'BRANCH') {
+    if (!this.isHeadedTo(branch)) {
       const expectedCity = leg === 'FORWARD' ? this.destinationCity : this.originCity;
-      if (branch.city !== expectedCity) {
-        throw AppError.conflict('WRONG_BRANCH', `Paket ${expectedCity} şubesine gidiyor; bu şube ${branch.city} şehrinde`, {
-          expectedCity,
-        });
-      }
+      throw AppError.conflict('WRONG_BRANCH', `Paket ${expectedCity} şubesine gidiyor; bu şube ${branch.city} şehrinde`, {
+        expectedCity,
+      });
     }
     this.currentBranchId = branch.id;
     if (leg === 'FORWARD') this.status = branch.type === 'HUB' ? 'AT_HUB' : 'AT_DESTINATION_BRANCH';

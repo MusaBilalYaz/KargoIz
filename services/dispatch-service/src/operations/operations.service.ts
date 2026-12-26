@@ -12,7 +12,7 @@ import { FAILURE_REASON_LABELS, RELATIONSHIP_LABELS, RETURN_REASON_LABELS, Retur
 import { namesMatch } from '../domain/names';
 import { chargeableWeightOf, Parcel, ParcelStatus } from '../domain/parcel.entity';
 import type { AcceptanceDto, AssignmentDto, DeliverDto, FailDto, HandoverDto, MovementDto } from './dto';
-import { ParcelView, RouteStopView, RouteView, TaskView, toParcelView, toTaskView } from './views';
+import { ParcelAssignment, ParcelView, RouteStopView, RouteView, TaskView, toParcelView, toTaskView } from './views';
 
 interface ShipmentCreatedPayload {
   shipmentId: string;
@@ -54,7 +54,7 @@ function inRouteOrder(tasks: DeliveryTask[]): DeliveryTask[] {
 
 /**
  * Şube ve Kurye servisinin komutları. Her komut tek veritabanı işleminde: koli satırı kilitlenir,
- * durum değişir, hareket kaydı yazılır ve olay outbox'a eklenir (Transactional Outbox, rapor 5.3).
+ * durum değişir, hareket kaydı yazılır ve olay outbox'a eklenir (Transactional Outbox, rapor 5.4).
  */
 @Injectable()
 export class OperationsService {
@@ -115,14 +115,36 @@ export class OperationsService {
         where: { currentBranchId: IsNull(), status: In(['IN_TRANSIT', 'RETURNING'] as ParcelStatus[]) },
         order: { updatedAt: 'ASC' },
       });
-      parcels = transit.filter((parcel) => this.isHeadedTo(parcel, branch));
+      parcels = transit.filter((parcel) => parcel.isHeadedTo(branch));
     } else {
       parcels = await repository.find({
         where: { currentBranchId: branch.id, ...(status ? { status } : {}) },
         order: { updatedAt: 'ASC' },
       });
     }
-    return parcels.map((parcel) => toParcelView(parcel, scope === 'here' ? branch : null, branch, this.viewConfig()));
+    const assignments = await this.assignmentsOf(this.dataSource.manager, parcels);
+    return parcels.map((parcel) => toParcelView(parcel, scope === 'here' ? branch : null, branch, this.viewConfig(), assignments.get(parcel.shipmentId) ?? null));
+  }
+
+  /** Paketlerin açık (atanmış veya dağıtımda) görevlerini ve kurye adlarını tek sorguda getirir. */
+  private async assignmentsOf(manager: EntityManager, parcels: Parcel[]): Promise<Map<string, ParcelAssignment>> {
+    const result = new Map<string, ParcelAssignment>();
+    if (parcels.length === 0) return result;
+    const tasks = await manager.getRepository(DeliveryTask).find({
+      where: { shipmentId: In(parcels.map((parcel) => parcel.shipmentId)), status: In(ACTIVE_TASK_STATUSES) },
+      order: { assignedAt: 'ASC' },
+    });
+    if (tasks.length === 0) return result;
+    const couriers = await manager.getRepository(Courier).find({ where: { id: In([...new Set(tasks.map((task) => task.courierId))]) } });
+    const names = new Map(couriers.map((courier) => [courier.id, courier.fullName]));
+    for (const task of tasks) {
+      result.set(task.shipmentId, {
+        courierId: task.courierId,
+        courierName: names.get(task.courierId) ?? 'Kurye',
+        taskStatus: task.status as ParcelAssignment['taskStatus'],
+      });
+    }
+    return result;
   }
 
   async getParcel(userId: string, trackingNumber: string): Promise<ParcelView> {
@@ -130,7 +152,8 @@ export class OperationsService {
     const parcel = await this.dataSource.getRepository(Parcel).findOneBy({ trackingNumber });
     if (!parcel) throw AppError.notFound('PARCEL_NOT_FOUND', 'Bu takip numarasıyla kayıtlı bir paket bulunamadı');
     const current = parcel.currentBranchId ? await this.directory.requireBranch(this.dataSource.manager, parcel.currentBranchId) : null;
-    return toParcelView(parcel, current, branch, this.viewConfig());
+    const assignments = await this.assignmentsOf(this.dataSource.manager, [parcel]);
+    return toParcelView(parcel, current, branch, this.viewConfig(), assignments.get(parcel.shipmentId) ?? null);
   }
 
   // ---------------------------------------------------------------- Şube komutları
@@ -435,6 +458,10 @@ export class OperationsService {
 
   /** Atanan tüm paketler için dağıtıma çıkış (FR-20). */
   async startDelivery(userId: string): Promise<TaskView[]> {
+    // Çıkıştan önce rota hesaplanır: yeni paketler de durak numarası alır ve olaylar güncel sırayla yayımlanır.
+    // Rota servisi yanıt vermese de dağıtım engellenmez (planRoute hatayı kendisi karşılar; kuryeye ait olmayan
+    // kullanıcı gibi hatalar aşağıdaki işlemde zaten aynı şekilde döner).
+    await this.planRoute(userId).catch(() => undefined);
     return this.dataSource.transaction(async (manager) => {
       const courier = await this.directory.requireCourier(manager, userId);
       const branch = await this.directory.requireBranch(manager, courier.branchId);
@@ -475,6 +502,8 @@ export class OperationsService {
     });
   }
 
+  // Adreste teslim: görev, paket, hareket kaydı ve olay aynı işlemde yazılır.
+  // Teslim alanın adı ve yakınlığı da kayıt altına alınır.
   async deliver(userId: string, taskId: string, dto: DeliverDto): Promise<TaskView> {
     return this.dataSource.transaction(async (manager) => {
       const { courier, task, parcel } = await this.lockOwnTask(manager, userId, taskId);
@@ -648,11 +677,6 @@ export class OperationsService {
   }
 
   /** Yoldaki paketin bu konuma gelmesi bekleniyor mu? Merkezlere tüm ileri yönlü transferler, şubelere varış/iade şehri eşleşenler. */
-  private isHeadedTo(parcel: Parcel, branch: Branch): boolean {
-    if (branch.type === 'HUB') return true;
-    return branch.city === (parcel.status === 'RETURNING' ? parcel.originCity : parcel.destinationCity);
-  }
-
   private viewConfig(): { maxAttempts: number; holdDays: number } {
     return { maxAttempts: this.config.deliveryMaxAttempts, holdDays: this.config.branchHoldDays };
   }

@@ -150,7 +150,15 @@ export interface ParcelView {
   deliveryAttempts: number;
   heldSince: string | null;
   holdDeadline: string | null;
+  /** Paket şu an bir kuryeye atanmışsa kurye ve görev durumu. */
+  assignment: ParcelAssignment | null;
   actions: ParcelAction[];
+}
+
+export interface ParcelAssignment {
+  courierId: string;
+  courierName: string;
+  taskStatus: 'ASSIGNED' | 'OUT_FOR_DELIVERY';
 }
 
 export interface TaskView {

@@ -47,7 +47,7 @@ export interface RoutePlanner {
 }
 
 /**
- * Servisler arası iki senkron çağrıdan ikincisi (rapor 7.3): Rota servisi. 4 sn zaman aşımı ve devre kesici
+ * Servisler arası iki senkron çağrıdan ikincisi (rapor 5.3): Rota servisi. 4 sn zaman aşımı ve devre kesici
  * vardır; servis yanıt vermezse kurye listesi atama sırasıyla gösterilir, dağıtım engellenmez (UC-04, NFR-04).
  */
 @Injectable()

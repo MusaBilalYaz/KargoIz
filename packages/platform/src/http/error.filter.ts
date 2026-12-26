@@ -64,7 +64,7 @@ export function toErrorBody(exception: unknown, traceId: string): { status: numb
   };
 }
 
-/** Tüm servislerde aynı hata yanıt biçimini üretir (rapor 6.4). */
+/** Tüm servislerde aynı hata yanıt biçimini üretir (rapor 4.4). */
 @Catch()
 export class ErrorFilter implements ExceptionFilter {
   private readonly logger = new Logger('ErrorFilter');

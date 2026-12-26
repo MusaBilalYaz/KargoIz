@@ -2,6 +2,7 @@ import { CircuitBreaker, CircuitOpenError, CircuitState } from './circuit-breake
 import { retry } from './retry';
 import { TimeoutError, withTimeout } from './timeout';
 
+// Dayanıklılık yardımcıları: yeniden deneme, zaman aşımı ve devre kesici.
 describe('retry', () => {
   it('geçici hatadan sonra başarılı olur', async () => {
     let calls = 0;

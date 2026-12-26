@@ -6,7 +6,7 @@ COPY package.json package-lock.json ./
 COPY web/package.json web/
 RUN npm ci -w @kargo/web --no-audit --no-fund
 COPY web web
-# GELİŞTİRME ARACI: hızlı giriş butonları. DEV_QUICK_LOGIN=false (varsayılan) ise düğmeler ve şifreler pakete girmez.
+# DEMO ARACI: hızlı giriş butonları. Bu değer false ise düğmeler ve şifreler pakete girmez (Compose varsayılanı true).
 ARG VITE_DEV_QUICK_LOGIN=false
 ARG VITE_DEV_ADMIN_EMAIL=
 ARG VITE_DEV_ADMIN_PASSWORD=

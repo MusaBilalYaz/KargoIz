@@ -24,7 +24,7 @@ export const TOKEN_ISSUER = 'kargo-identity';
 
 /**
  * Erişim belirtecini açık anahtarla doğrular (RS256). Gateway de aynı doğrulamayı yapar;
- * servisin tekrar doğrulaması derinlemesine savunmadır (rapor 7.6).
+ * servisin tekrar doğrulaması derinlemesine savunmadır (rapor 5.5).
  */
 export function verifyAccessToken(token: string, publicKey: string): AuthUser {
   const claims = jwt.verify(token, publicKey, {
@@ -84,6 +84,8 @@ export class AuthGuard implements CanActivate {
     @Inject(PUBLIC_KEY) private readonly publicKey: string,
   ) {}
 
+  // Herkese açık uçlarda belirteç yoksa ya da geçersizse istek anonim sürer (takip sorgusu gibi).
+  // Korumalı uçlarda önce kimlik, sonra rol denetlenir.
   canActivate(context: ExecutionContext): boolean {
     const targets = [context.getHandler(), context.getClass()];
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets) ?? false;

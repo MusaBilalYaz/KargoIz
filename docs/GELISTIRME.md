@@ -8,7 +8,7 @@ Mimari kararların, diyagramların ve gereksinimlerin tamamı proje raporundadı
 ## Gereksinimler
 
 - Docker Desktop (Windows'ta WSL 2 altyapısıyla)
-- Node.js 22 veya üzeri (yalnızca kurulum betiği, duman testi ve yerel testler için)
+- Node.js 22 veya üzeri (yalnızca kurulum betiği, smoke testi ve yerel testler için)
 
 ## Hızlı başlangıç
 
@@ -114,7 +114,7 @@ serviste saklanmaz veya günlüğe yazılmaz. Yanıt gecikirse sayfa kapatılsa 
 │   ├── payment-provider-mock/       # Sanal ödeme sağlayıcısı
 │   └── courier-location-simulator/  # Dağıtımdaki kuryeleri hareket ettirir
 ├── web/                # React arayüzü (nginx ile sunulur)
-├── scripts/            # Kurulum ve duman testi betikleri
+├── scripts/            # Kurulum ve smoke testi betikleri
 └── secrets/            # Üretilen JWT anahtarları (Git'e gönderilmez)
 ```
 
@@ -206,8 +206,8 @@ npm run dev -w @kargo/web   # http://localhost:5173, /api istekleri localhost:80
 ## Geliştirme kolaylıkları
 
 - **Hızlı giriş butonları:** Giriş ekranının altındaki "Hızlı giriş" paneli demo hesaplarıyla tek tıkla oturum açar.
-  Yalnızca geliştirme içindir. Nihai sürümde `.env` dosyasına `DEV_QUICK_LOGIN=false` yazıp
-  `docker compose up -d --build web` çalıştırın; paneller ve içindeki demo şifreleri pakete girmez.
+  Projeyi deneyecekler için varsayılan olarak açıktır. Gerçek bir ortama kurulacaksa `.env` dosyasına
+  `DEV_QUICK_LOGIN=false` yazıp `docker compose up -d --build web` çalıştırın; panel ve içindeki demo şifreleri pakete girmez.
   (Müşteri hesabı için bir kez `node scripts/seed-shipments.mjs` çalıştırılmış olmalıdır.)
 - **Karayolu rotası:** Rota servisi, durakların arasındaki yol çizgisini OSRM sunucusundan alır
   (varsayılan: herkese açık demo sunucu, internet gerekir). Sunucuya ulaşılamazsa rota düz çizgiyle gösterilir ve

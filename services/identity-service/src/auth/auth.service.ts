@@ -115,6 +115,7 @@ export class AuthService {
     return true;
   }
 
+  // Parola özeti işlemin dışında hesaplanır; bcrypt yavaş olduğu için veritabanı işlemi gereksiz uzamasın.
   private async createUserRecord(input: RegisterDto & { role: Role }): Promise<User> {
     const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
     return this.dataSource.transaction(async (manager) => {
@@ -130,7 +131,16 @@ export class AuthService {
         phone: input.phone ?? null,
         role: input.role,
       });
-      await repository.insert(user);
+      try {
+        await repository.insert(user);
+      } catch (error) {
+        // Aynı e-postayla eşzamanlı iki kayıt gelirse varlık kontrolünü ikisi de geçer; benzersiz dizin
+        // ikincisini reddeder. Bunu 500 yerine 409 olarak döndürürüz.
+        if ((error as { code?: string })?.code === '23505') {
+          throw AppError.conflict('EMAIL_TAKEN', 'Bu e-posta adresiyle kayıtlı bir kullanıcı var');
+        }
+        throw error;
+      }
       const payload: UserRegisteredPayload = {
         userId: user.id,
         email: user.email,

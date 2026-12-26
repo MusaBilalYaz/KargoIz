@@ -16,6 +16,8 @@ export interface ReadinessResult {
   checks: Record<string, 'up' | string>;
 }
 
+// Kontroller paralel çalışır ve her biri zaman aşımına bağlıdır; takılan bir bağımlılık
+// hazırlık yanıtını sonsuza kadar bekletmez.
 export async function runHealthChecks(checks: HealthCheck[], timeoutMs = 2000): Promise<ReadinessResult> {
   const entries = await Promise.all(
     checks.map(async ({ name, check }) => {

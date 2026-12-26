@@ -1,6 +1,6 @@
 #!/bin/bash
 # Kafka sağlıklı olduktan sonra bir kez çalışan kafka-init konteynerinin betiği.
-# Otomatik konu oluşturma kapalıdır; konular burada açıkça tanımlanır (rapor 7.5).
+# Otomatik konu oluşturma kapalıdır; konular burada açıkça tanımlanır (rapor 3.4).
 set -euo pipefail
 
 BOOTSTRAP="kafka:9092"

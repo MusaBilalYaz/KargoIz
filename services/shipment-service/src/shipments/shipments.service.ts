@@ -39,6 +39,8 @@ export interface ShipmentView {
   createdAt: string;
 }
 
+// Takip numarası ödeme alınana kadar gösterilmez. Tutarlar veritabanında kuruş olarak tutulur,
+// istemciye lira olarak döner.
 export function toShipmentView(shipment: Shipment): ShipmentView {
   return {
     id: shipment.id,

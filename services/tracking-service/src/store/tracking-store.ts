@@ -43,6 +43,8 @@ export class MongoTrackingStore implements TrackingStore {
     return this.collection.findOne({ _id: trackingNumber });
   }
 
+  // İyimser kilit: ilk kayıt insert ile yazılır, aynı numaralı ikinci insert çakışma sayılır.
+  // Sonraki güncellemeler yalnızca beklenen sürümdeyse yapılır; çakışmada tracking.service olayı yeniden işler.
   async save(record: TrackingRecord, expectedVersion: number): Promise<void> {
     const next = { ...record, version: expectedVersion + 1 };
     if (expectedVersion === 0) {

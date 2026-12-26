@@ -3,7 +3,7 @@ import type { DataSource, EntityManager } from 'typeorm';
 import type { EventEnvelope } from '../events/envelope';
 
 /**
- * İşlenmiş olayların kaydı (rapor 6.5). Kafka en az bir kez teslim ettiği için aynı olay
+ * İşlenmiş olayların kaydı (rapor 4.5). Kafka en az bir kez teslim ettiği için aynı olay
  * birden fazla gelebilir; inbox, olayın etkisinin yalnızca bir kez uygulanmasını sağlar.
  */
 @Entity({ name: 'inbox' })

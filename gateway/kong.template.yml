@@ -1,4 +1,4 @@
-# Kong bildirimsel yapılandırması (veritabanısız mod, rapor 7.2 ve 7.6).
+# Kong bildirimsel yapılandırması (veritabanısız mod, rapor 5.1 ve 5.5).
 # __JWT_PUBLIC_KEY__ satırı konteyner açılırken gateway/start.sh tarafından
 # secrets/jwt-public.pem içeriğiyle değiştirilir; anahtar depoya yazılmaz.
 _format_version: "3.0"

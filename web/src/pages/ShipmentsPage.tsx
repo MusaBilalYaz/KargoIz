@@ -20,9 +20,11 @@ export function ShipmentsPage() {
   const shipments = useQuery({
     queryKey: ['shipments'],
     queryFn: () => api.get<Shipment[]>('/shipments'),
+    // Durum değişiklikleri Kafka üzerinden geldiği için liste 15 saniyede bir kendini yeniler.
     refetchInterval: 15_000,
   });
 
+  // Filtre düğmeleri durum yerine renk grubuna bakar (devam eden, tamamlanan, dikkat gerektiren...).
   const tones = FILTERS.find((item) => item.key === filter)?.tones;
   const visible = (shipments.data ?? []).filter((shipment) => !tones || tones.includes(statusTone(shipment.status)));
 

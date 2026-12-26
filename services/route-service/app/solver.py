@@ -88,6 +88,7 @@ def optimize(request: OptimizeRequest) -> OptimizeResponse:
     capacity = round(request.vehicle_capacity * DEMAND_SCALE)
     demands = [0, *(_demand(stop) for stop in request.stops)]
 
+    # Düğüm 0 depodur, 1..n duraklardır; tek araç vardır ve depodan çıkıp depoya döner.
     manager = pywrapcp.RoutingIndexManager(count + 1, 1, 0)
     routing = pywrapcp.RoutingModel(manager)
 
@@ -101,7 +102,9 @@ def optimize(request: OptimizeRequest) -> OptimizeResponse:
         return demands[manager.IndexToNode(index)]
 
     demand_index = routing.RegisterUnaryTransitCallback(demand_callback)
+    # Araç kapasitesi (desi x 100) bir boyut olarak tanımlanır: araçtaki toplam yük bu sınırı aşamaz.
     routing.AddDimensionWithVehicleCapacity(demand_index, 0, [capacity], True, "Capacity")
+    # Her durak bırakılabilir yapılır ama cezası çok yüksektir; çözücü yalnızca kapasite zorunlu kılarsa durak bırakır.
     for node in range(1, count + 1):
         routing.AddDisjunction([manager.NodeToIndex(node)], DROP_PENALTY)
 
@@ -114,11 +117,13 @@ def optimize(request: OptimizeRequest) -> OptimizeResponse:
     # Küçük problemlerde tüm süreyi beklemek gereksizdir: çözüm bulunduktan sonra iyileştirme durur.
     search.solution_limit = 2000 if count > 12 else 200
 
+    # Çözüm üretilemezse (çok nadir) en yakın komşu yöntemine düşülür; servis yine de bir teslim sırası döner.
     solution = routing.SolveWithParameters(search)
     if solution is None:
         order, dropped = _nearest_neighbour(problem)
         return _response(problem, order, dropped, "NEAREST_NEIGHBOUR", started)
 
+    # Depodan başlayıp çözümde sıradaki düğümler izlenerek teslim sırası okunur.
     order = []
     index = routing.Start(0)
     while not routing.IsEnd(index):

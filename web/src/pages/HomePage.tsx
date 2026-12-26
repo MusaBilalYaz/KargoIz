@@ -33,6 +33,7 @@ export function HomePage() {
   const navigate = useNavigate();
   const [result, setResult] = useState<{ quote: Quote; input: QuoteInput } | null>(null);
 
+  // Giriş yapmış kullanıcı sihirbaza gider; yapmamışsa giriş sonrası dönmek üzere hedef saklanır. Hesaplanan teklif kaybolmasın diye taşınır.
   const startShipment = () => {
     const state = result ? { quote: result.quote, input: result.input } : undefined;
     if (user) navigate('/gonderiler/yeni', { state });

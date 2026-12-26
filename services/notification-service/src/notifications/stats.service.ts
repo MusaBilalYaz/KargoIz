@@ -28,6 +28,7 @@ export class NotificationStatsService {
   async summary(now: Date = new Date()): Promise<NotificationStats> {
     const repository = this.dataSource.getRepository(Notification);
 
+    // Kanal ve duruma göre sayılar tek sorguda alınır, toplamlar bellekte hesaplanır.
     const rows = await repository
       .createQueryBuilder('n')
       .select('n.channel', 'channel')

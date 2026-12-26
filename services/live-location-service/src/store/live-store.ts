@@ -4,7 +4,7 @@ import type { ActiveStop, CourierLocation, CourierMeta, LinkRecord, LiveMessage 
 export const LIVE_STORE = Symbol('LIVE_STORE');
 
 /**
- * Canlı konum verisinin saklandığı yer. Tüm veri Redis'tedir ve kısa ömürlüdür (rapor 6.5);
+ * Canlı konum verisinin saklandığı yer. Tüm veri Redis'tedir ve kısa ömürlüdür (rapor 4.5);
  * kalıcı kayıt tutulmaz, konum geçmişi saklanmaz.
  */
 export interface LiveStore {
@@ -22,6 +22,8 @@ export interface LiveStore {
   removeActiveStop(courierId: string, shipmentId: string): Promise<number>;
   getActiveStops(courierId: string): Promise<ActiveStop[]>;
   listActiveCourierIds(): Promise<string[]>;
+  /** Durağı kalmamış kuryeyi aktif listeden çıkarır (durak kayıtları süre dolunca silindiğinde liste kendiliğinden temizlenmez). */
+  pruneCourierIfIdle(courierId: string): Promise<void>;
 
   /** Konumu yalnızca mevcut kayıttan yeniyse yazar. */
   setLocation(courierId: string, location: CourierLocation, ttlSeconds: number): Promise<boolean>;
@@ -127,6 +129,10 @@ export class RedisLiveStore implements LiveStore {
 
   async listActiveCourierIds(): Promise<string[]> {
     return this.redis.smembers(ACTIVE_SET);
+  }
+
+  async pruneCourierIfIdle(courierId: string): Promise<void> {
+    if ((await this.redis.hlen(stopsKey(courierId))) === 0) await this.redis.srem(ACTIVE_SET, courierId);
   }
 
   async setLocation(courierId: string, location: CourierLocation, ttlSeconds: number): Promise<boolean> {
@@ -259,6 +265,16 @@ export class InMemoryLiveStore implements LiveStore {
   async listActiveCourierIds(): Promise<string[]> {
     this.guard();
     return [...this.stops.keys()];
+  }
+
+  /** Test: süre dolumunu taklit eder; durak kaydı silinir ama kurye aktif listede kalır. */
+  removeActiveStopRecordOnly(courierId: string, shipmentId: string): void {
+    this.stops.get(courierId)?.delete(shipmentId);
+  }
+
+  async pruneCourierIfIdle(courierId: string): Promise<void> {
+    this.guard();
+    if ((this.stops.get(courierId)?.size ?? 0) === 0) this.stops.delete(courierId);
   }
 
   async setLocation(courierId: string, location: CourierLocation, _ttlSeconds?: number): Promise<boolean> {

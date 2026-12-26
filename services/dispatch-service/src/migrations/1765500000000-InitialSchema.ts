@@ -1,6 +1,8 @@
 import { INBOX_TABLE_SQL, OUTBOX_TABLE_SQL } from '@kargo/platform';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
+// İlk şema: şube/merkez, personel, kurye, paket, dağıtım görevi ve hareket kayıtları.
+// İndeksler şubedeki paket listesi, bekleme süresi sorgusu ve kuryenin açık görevleri için konmuştur.
 export class InitialSchema1765500000000 implements MigrationInterface {
   name = 'InitialSchema1765500000000';
 

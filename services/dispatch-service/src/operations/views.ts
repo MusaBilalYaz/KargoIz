@@ -27,8 +27,17 @@ export interface ParcelView {
   deliveryAttempts: number;
   heldSince: string | null;
   holdDeadline: string | null;
+  /** Paket şu an bir kuryeye atanmışsa kurye ve görev durumu; atanmamışsa null. */
+  assignment: ParcelAssignment | null;
   /** İşlemi yapan personelin bu pakette şu an yapabileceği işlemler. */
   actions: ParcelAction[];
+}
+
+export interface ParcelAssignment {
+  courierId: string;
+  courierName: string;
+  /** ASSIGNED: atandı, dağıtıma çıkılmadı; OUT_FOR_DELIVERY: kurye yolda. */
+  taskStatus: 'ASSIGNED' | 'OUT_FOR_DELIVERY';
 }
 
 export interface TaskView {
@@ -107,7 +116,8 @@ export function actionsFor(parcel: Parcel, branch: Branch, maxAttempts: number):
       if (here) actions.push('DEPART');
       break;
     case 'IN_TRANSIT':
-      actions.push('ARRIVE');
+      // Varış kaydı yalnızca paketin gittiği yerde görünür; gönderen şubede "ulaştı" düğmesi çıkmaz
+      if (parcel.currentBranchId === null && parcel.isHeadedTo(branch)) actions.push('ARRIVE');
       break;
     case 'AT_DESTINATION_BRANCH':
     case 'DELIVERY_FAILED':
@@ -117,8 +127,9 @@ export function actionsFor(parcel: Parcel, branch: Branch, maxAttempts: number):
       }
       break;
     case 'RETURNING':
-      if (parcel.currentBranchId === null) actions.push('ARRIVE');
-      else if (here) {
+      if (parcel.currentBranchId === null) {
+        if (parcel.isHeadedTo(branch)) actions.push('ARRIVE');
+      } else if (here) {
         actions.push('DEPART');
         if (branch.type === 'BRANCH' && branch.city === parcel.originCity) actions.push('HANDOVER');
       }
@@ -134,6 +145,7 @@ export function toParcelView(
   currentBranch: Branch | null,
   viewer: Branch,
   config: { maxAttempts: number; holdDays: number },
+  assignment: ParcelAssignment | null = null,
 ): ParcelView {
   const measured =
     parcel.measuredWeightKg !== null
@@ -166,6 +178,7 @@ export function toParcelView(
     deliveryAttempts: parcel.deliveryAttempts,
     heldSince: parcel.heldSince?.toISOString() ?? null,
     holdDeadline: parcel.heldSince ? new Date(parcel.heldSince.getTime() + config.holdDays * DAY_MS).toISOString() : null,
+    assignment,
     actions: actionsFor(parcel, viewer, config.maxAttempts),
   };
 }

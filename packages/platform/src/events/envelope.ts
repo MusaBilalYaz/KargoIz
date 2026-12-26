@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 /**
- * Kafka'daki her mesajın taşıdığı ortak zarf (rapor 7.5).
+ * Kafka'daki her mesajın taşıdığı ortak zarf (rapor 3.4).
  * eventId idempotent tüketim için, aggregateId bölümleme anahtarı için kullanılır.
  */
 export interface EventEnvelope<P = Record<string, unknown>> {

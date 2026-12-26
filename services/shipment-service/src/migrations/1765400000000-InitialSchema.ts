@@ -1,6 +1,7 @@
 import { INBOX_TABLE_SQL, OUTBOX_TABLE_SQL } from '@kargo/platform';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
+// İlk şema: gönderiler tablosu (durum geçmişi jsonb olarak satırın içinde tutulur).
 export class InitialSchema1765400000000 implements MigrationInterface {
   name = 'InitialSchema1765400000000';
 

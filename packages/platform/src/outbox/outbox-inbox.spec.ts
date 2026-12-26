@@ -13,6 +13,7 @@ function row(partial: Partial<OutboxMessage>): OutboxMessage {
   });
 }
 
+// Outbox: olay, durum değişikliğiyle aynı işlemde tabloya yazılır; Kafka'ya gönderimi ayrı bir yayıncı yapar.
 describe('outbox', () => {
   it('olayları doğru konu, anahtar ve iz bilgisiyle yazar', async () => {
     const insert = jest.fn();
@@ -54,6 +55,7 @@ describe('outbox', () => {
   });
 });
 
+// Inbox: aynı olay iki kez gelse bile işleyici yalnızca bir kez çalışır.
 describe('inbox (idempotent tüketim)', () => {
   function fakeDataSource(alreadyProcessed: boolean) {
     const manager = {

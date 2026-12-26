@@ -343,6 +343,29 @@ describe('Şube ve Kurye servisi (uçtan uca)', () => {
       expect(response.body.code).toBe('WRONG_BRANCH');
     });
 
+    it('yoldaki pakette "ulaştı" işlemi yalnızca gidilen yerde sunulur, gönderen şubede sunulmaz', async () => {
+      const { trackingNumber } = await newParcel();
+      await acceptAtIstanbul(trackingNumber).expect(200);
+      await post('/api/dispatch/movements', ist, { trackingNumber, type: 'DEPART' }).expect(200);
+      const actionsAt = async (staff: string) => (await get(`/api/dispatch/parcels/${trackingNumber}`, staff).expect(200)).body.actions;
+      expect(await actionsAt(ist)).toEqual([]);
+      expect(await actionsAt(hub)).toEqual(['ARRIVE']);
+      expect(await actionsAt(ank)).toEqual(['ARRIVE']);
+    });
+
+    it('kuryeye atanan paket şube listesinde ve paket görünümünde kurye adıyla gelir', async () => {
+      const { trackingNumber } = await newParcel();
+      await deliverToAnkara(trackingNumber);
+      const before = (await get(`/api/dispatch/parcels/${trackingNumber}`, ank).expect(200)).body;
+      expect(before.assignment).toBeNull();
+      await post('/api/dispatch/assignments', ank, { courierId, trackingNumbers: [trackingNumber] }).expect(200);
+      const view = (await get(`/api/dispatch/parcels/${trackingNumber}`, ank).expect(200)).body;
+      expect(view.assignment).toMatchObject({ courierId, taskStatus: 'ASSIGNED' });
+      expect(typeof view.assignment.courierName).toBe('string');
+      const listed = (await get('/api/dispatch/parcels', ank).expect(200)).body.find((p: { trackingNumber: string }) => p.trackingNumber === trackingNumber);
+      expect(listed.assignment.courierId).toBe(courierId);
+    });
+
     it('listeler: şubedekiler ve şubeye doğru yoldakiler', async () => {
       const { trackingNumber } = await newParcel();
       await acceptAtIstanbul(trackingNumber).expect(200);
@@ -604,6 +627,17 @@ describe('Şube ve Kurye servisi (uçtan uca)', () => {
       const started = await post('/api/courier/tasks/start', courier).expect(200);
       expect(started.body).toHaveLength(2);
       expect(started.body.every((task: { routeSequence: number | null }) => task.routeSequence === null)).toBe(true);
+    });
+
+    it('rota hesaplanmadan dağıtıma çıkılırsa çıkış sırasında hesaplanır ve paketler durak numarası alır', async () => {
+      await readyForRoute('Çankaya', 'Tunalı Hilmi Cad. No: 10');
+      await readyForRoute('Keçiören', 'Fatih Cad. No: 4');
+      planner.calls = [];
+      const started = await post('/api/courier/tasks/start', courier).expect(200);
+      expect(planner.calls).toHaveLength(1);
+      expect(started.body.map((task: { routeSequence: number | null }) => task.routeSequence).sort()).toEqual([1, 2]);
+      const events = await dataSource.getRepository(OutboxMessage).find({ where: { eventType: EVENTS.ShipmentOutForDelivery }, order: { createdAt: 'DESC' }, take: 2 });
+      expect(events.map((row) => (row.envelope.payload as { routeSequence: number }).routeSequence).sort()).toEqual([1, 2]);
     });
 
     it('kapasiteye sığmayan görev sıraya alınmaz ve ayrıca bildirilir', async () => {

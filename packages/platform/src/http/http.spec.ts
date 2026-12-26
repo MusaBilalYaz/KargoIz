@@ -3,6 +3,7 @@ import { runHealthChecks } from '../health/health';
 import { AppError } from './app-error';
 import { resolveTraceId, toErrorBody } from './error.filter';
 
+// Tüm servislerin döndüğü hata gövdesi aynı olmalı (code, message, traceId); iç hata ayrıntısı sızmamalı.
 describe('standart hata biçimi', () => {
   it('iş kuralı hatasını kod ve ayrıntıyla döner', () => {
     const error = AppError.conflict('INVALID_STATE_TRANSITION', 'Teslim edilen gönderi transfere alınamaz', {
@@ -49,6 +50,7 @@ describe('standart hata biçimi', () => {
   });
 });
 
+// /health/ready yanıtı: bağımlılıklardan biri düşerse servis hazır sayılmaz.
 describe('hazır olma denetimi', () => {
   it('tüm bağımlılıklar hazırsa ok döner', async () => {
     const result = await runHealthChecks([{ name: 'postgres', check: async () => {} }]);

@@ -4,7 +4,7 @@ import { LoggerModule } from 'nestjs-pino';
 import pino from 'pino';
 import { activeTraceIds } from '../observability/trace';
 
-/** Loglara asla yazılmaması gereken alanlar (rapor 7.6: kart verisi, belirteçler, şifreler). */
+/** Loglara asla yazılmaması gereken alanlar (rapor 5.5: kart verisi, belirteçler, şifreler). */
 export const REDACTED_PATHS = [
   'req.headers.authorization',
   'req.headers.cookie',

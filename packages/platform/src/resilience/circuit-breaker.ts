@@ -21,7 +21,7 @@ export interface CircuitBreakerOptions {
 }
 
 /**
- * Devre kesici (rapor 7.4, NFR-04).
+ * Devre kesici (rapor 5.4, NFR-04).
  * CLOSED: çağrılar normal geçer, art arda hatalar sayılır.
  * OPEN: çağrılar hiç yapılmadan CircuitOpenError ile reddedilir; çağıran geri dönüş yolunu kullanır.
  * HALF_OPEN: bekleme süresi dolunca tek bir deneme çağrısı geçer; başarılıysa devre kapanır.
@@ -49,6 +49,8 @@ export class CircuitBreaker {
     return this.state;
   }
 
+  // Devre açıkken çağrı hiç yapılmaz; yarı açıkken aynı anda yalnızca bir deneme isteği geçer.
+  // Başarı devreyi kapatır, hata sayacı artırır.
   async execute<T>(operation: () => Promise<T>): Promise<T> {
     const state = this.currentState;
     if (state === 'OPEN' || (state === 'HALF_OPEN' && this.trialInFlight)) {

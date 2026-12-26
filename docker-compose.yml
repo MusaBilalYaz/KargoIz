@@ -361,7 +361,7 @@ services:
       context: .
       dockerfile: web/Dockerfile
       args:
-        # GELİŞTİRME ARACI: giriş ekranındaki hızlı giriş butonları. Nihai sürümde .env içinde DEV_QUICK_LOGIN=false yapın.
+        # DEMO ARACI: giriş ekranındaki hızlı giriş butonları (varsayılan açık). Gerçek bir ortamda .env içinde DEV_QUICK_LOGIN=false yapın.
         VITE_DEV_QUICK_LOGIN: ${DEV_QUICK_LOGIN:-true}
         VITE_DEV_ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@kargo.local}
         VITE_DEV_ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}

@@ -171,6 +171,7 @@ interface Body {
   action?: { label: string; url: string };
 }
 
+// E-posta metinleri tür başına tek yerde durur. Bilinmeyen tür genel bir bildirime düşer, gönderim bozulmaz.
 function emailBody(kind: string, data: Record<string, unknown>, ctx: RenderContext): Body {
   const no = ctx.trackingNumber ? formatTracking(ctx.trackingNumber) : '';
   const trackingUrl = ctx.trackingNumber ? { label: 'Gönderiyi takip edin', url: `${ctx.baseUrl}/takip/${ctx.trackingNumber}` } : undefined;

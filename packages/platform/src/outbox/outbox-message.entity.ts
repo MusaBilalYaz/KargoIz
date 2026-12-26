@@ -2,7 +2,7 @@ import { Column, CreateDateColumn, Entity, Index, PrimaryColumn } from 'typeorm'
 import type { EventEnvelope } from '../events/envelope';
 
 /**
- * Transactional Outbox tablosu (rapor 6.5).
+ * Transactional Outbox tablosu (rapor 4.5).
  * Durum değişikliğiyle aynı veritabanı işleminde yazılır; sent_at boş kalan kayıtlar
  * OutboxPublisher tarafından sırayla Kafka'ya aktarılır.
  */

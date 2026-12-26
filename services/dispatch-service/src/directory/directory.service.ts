@@ -59,6 +59,7 @@ export class DirectoryService {
     return this.dataSource.getRepository(StaffMember).find({ order: { fullName: 'ASC' } });
   }
 
+  // Kurye yalnızca şubeye bağlanır; transfer merkezinde dağıtım yapılmaz. Kapasite verilmezse 150 desi varsayılır.
   async createCourier(dto: CreateCourierDto): Promise<Courier> {
     const branch = await this.requireBranch(this.dataSource.manager, dto.branchId);
     if (branch.type !== 'BRANCH') {

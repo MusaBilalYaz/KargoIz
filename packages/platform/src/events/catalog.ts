@@ -1,5 +1,5 @@
 /**
- * Olay adları ve konu (topic) eşlemesi (rapor 5.4 ve 7.5).
+ * Olay adları ve konu (topic) eşlemesi (rapor 3.4).
  * Burada yalnızca adlar ve konular paylaşılır; olayların içerik şemalarını her tüketici
  * kendi ihtiyacı kadar tanımlar (tolerant reader), böylece servisler alan modeli paylaşmaz.
  */

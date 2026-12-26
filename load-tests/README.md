@@ -1,6 +1,6 @@
 # Yük ve kaos testleri
 
-Rapor bölüm 4'teki ölçülebilir gereksinimleri çalışan sistem üzerinde doğrular. Her senaryo bir gereksinime bağlıdır;
+Rapor 2.4'teki ölçülebilir gereksinimleri çalışan sistem üzerinde doğrular. Her senaryo bir gereksinime bağlıdır;
 eşikler (threshold) gereksinimin hedefidir, eşik tutmazsa k6 hata koduyla çıkar.
 
 | Gereksinim | Araç | Hedef |
@@ -20,7 +20,7 @@ eşikler (threshold) gereksinimin hedefidir, eşik tutmazsa k6 hata koduyla çı
 - **Isınma:** Önbellek ölçümden önce her takip numarası bir kez sorgulanarak ısıtılır; NFR-01 önbellekten yanıtı ölçer.
 - **Gerçekçi yük:** `load` profilinde her kullanıcı istekler arasında 0,2–0,6 sn bekler; isteklerin %5'i bilinmeyen numaradır (404 yolu).
   `scale` profilinde bekleme yoktur: amaç kullanıcı davranışı değil, azami işlem hacmidir.
-- **Sınırlılık (raporda belirtilecek):** Yük üreticisi, Gateway, servisler ve veritabanları **aynı makinenin CPU'sunu paylaşır**.
+- **Sınırlılık (raporda 6.2'de belirtilmiştir):** Yük üreticisi, Gateway, servisler ve veritabanları **aynı makinenin CPU'sunu paylaşır**.
   Sonuçlar mutlak kapasite değil, 1 ve 3 kopya arasındaki **göreli** farkı gösterir; kopyalar arttıkça Kong, Redis ve k6 da aynı çekirdekleri kullanır.
 
 ## Hız sınırı neden yükseltilir?
@@ -124,5 +124,5 @@ Ayrıntılı sonuç `load-tests/results/kaos-<zaman>.json` dosyasına yazılır.
 
 ## Sonuçları rapora aktarma
 
-Her komutun sonundaki özet ve `results/` altındaki JSON dosyaları rapor bölüm 8'e girer. Kayıt altına alınacak bilgiler:
+Her komutun sonundaki özet ve `results/` altındaki JSON dosyaları raporun 6.2 ve 6.3 bölümlerine girer. Kayıt altına alınacak bilgiler:
 makinenin işlemcisi ve bellek miktarı, Docker'a ayrılan kaynak, her senaryonun p95 ve hata oranı, 1 ve 3 kopyadaki saniyedeki istek sayısı.

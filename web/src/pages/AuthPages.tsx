@@ -6,7 +6,7 @@ import { EMAIL_ERROR, isValidEmail } from '../lib/validate';
 import { HOME_BY_ROLE } from '../lib/roles';
 import type { User } from '../lib/types';
 
-// GELİŞTİRME ARACI: yalnızca VITE_DEV_QUICK_LOGIN=true ile derlenince pakete girer (bkz. DevQuickLogin.tsx).
+// DEMO ARACI: yalnızca VITE_DEV_QUICK_LOGIN=true ile derlenince pakete girer (bkz. DevQuickLogin.tsx).
 const DevQuickLogin = import.meta.env.VITE_DEV_QUICK_LOGIN === 'true' ? lazy(() => import('../components/DevQuickLogin')) : null;
 
 function homeFor(user: User, from?: string): string {
@@ -25,6 +25,7 @@ export function LoginPage() {
 
   if (user) return <Navigate to={homeFor(user, from)} replace />;
 
+  // Hem form hem hızlı giriş düğmeleri bu işlevi kullanır.
   const signIn = async (address: string, secret: string) => {
     setPending(true);
     setError(null);

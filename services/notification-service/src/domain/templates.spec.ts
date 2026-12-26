@@ -3,6 +3,7 @@ import { draftsFor, escapeHtml, render } from './templates';
 
 const ctx = { baseUrl: 'http://localhost:3000', trackingNumber: 'KT000000000042', recipientName: 'Ayşe Yılmaz' };
 
+// Hangi olaydan kime, hangi kanaldan bildirim çıkacağı (taslak üretimi).
 describe('draftsFor', () => {
   it('yalnızca müşteri kaydı için hoş geldin e-postası üretir', () => {
     const customer = createEvent(EVENTS.UserRegistered, 'u1', { userId: 'u1', email: 'a@b.c', fullName: 'A', role: 'customer' });
@@ -27,6 +28,7 @@ describe('draftsFor', () => {
   });
 });
 
+// Taslağın e-posta veya SMS metnine dönüşmesi; kullanıcı girdisi HTML içinde kaçışlanır.
 describe('render', () => {
   it('e-postada takip bağlantısı ve biçimli numara bulunur', () => {
     const message = render('SHIPMENT_CREATED', 'EMAIL', { originCity: 'İstanbul', destinationCity: 'Ankara', dropOffDeadline: '2026-12-20T09:00:00.000Z' }, ctx);

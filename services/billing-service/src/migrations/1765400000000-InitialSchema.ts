@@ -2,6 +2,8 @@ import { INBOX_TABLE_SQL, OUTBOX_TABLE_SQL } from '@kargo/platform';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 import { DEFAULT_TARIFF } from '../pricing/pricing';
 
+// İlk şema: tarife (sürümlü), ücret teklifi, ödeme, ödeme denemesi ve iade tabloları.
+// Outbox ve inbox tabloları ortak paketten gelir; olay yayını ve tekrarlı olayın elenmesi bunlara dayanır.
 export class InitialSchema1765400000000 implements MigrationInterface {
   name = 'InitialSchema1765400000000';
 

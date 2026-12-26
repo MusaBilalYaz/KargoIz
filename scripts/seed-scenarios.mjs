@@ -10,10 +10,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEMO_PASSWORD, seedDemo } from './seed-demo.mjs';
+import { DEMO_PASSWORD, fetchWithRetry, seedDemo } from './seed-demo.mjs';
 
 const BASE = process.env.GATEWAY_URL ?? 'http://localhost:8000';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// .env dosyasından yönetici hesabını okur (küçük bir ayrıştırıcı; ek bağımlılık gerekmesin).
 const env = Object.fromEntries(
   readFileSync(join(root, '.env'), 'utf8')
     .split(/\r?\n/)
@@ -23,7 +24,7 @@ const env = Object.fromEntries(
 );
 
 async function call(method, path, { body, token, expect, headers = {} } = {}) {
-  const response = await fetch(`${BASE}${path}`, {
+  const response = await fetchWithRetry(`${BASE}${path}`, {
     method,
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...headers },
     body: body ? JSON.stringify(body) : undefined,
@@ -34,6 +35,7 @@ async function call(method, path, { body, token, expect, headers = {} } = {}) {
   return { status: response.status, data };
 }
 
+// Kafka olayları asenkron işlendiği için bir durumun oluşmasını yoklayarak bekler.
 async function waitFor(description, probe, timeoutMs = 30_000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
@@ -187,6 +189,7 @@ const note = (label, parcel) => {
   report.push([parcel?.trackingNumber ?? '(ödeme sonrası atanır)', label]);
   process.stdout.write('.');
 };
+// Tek bir senaryo başarısız olursa (ör. kurye kapasitesi dolmuş) betiğin geri kalanı yine de çalışsın.
 async function guarded(label, work) {
   try {
     await work();

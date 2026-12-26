@@ -4,10 +4,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEMO_PASSWORD, seedDemo } from './seed-demo.mjs';
+import { DEMO_PASSWORD, fetchWithRetry, seedDemo } from './seed-demo.mjs';
 
 const BASE = process.env.GATEWAY_URL ?? 'http://localhost:8000';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// .env dosyasından yönetici hesabını okur (küçük bir ayrıştırıcı; ek bağımlılık gerekmesin).
 const env = Object.fromEntries(
   readFileSync(join(root, '.env'), 'utf8')
     .split(/\r?\n/)
@@ -16,6 +17,7 @@ const env = Object.fromEntries(
     .map(([, key, value]) => [key, value]),
 );
 
+// Adım başarısız olsa bile sonrakiler çalışır; sonda hata sayısına göre çıkış kodu verilir.
 let failures = 0;
 async function step(name, fn) {
   try {
@@ -28,7 +30,7 @@ async function step(name, fn) {
 }
 
 async function call(method, path, { body, token, expect, headers = {} } = {}) {
-  const response = await fetch(`${BASE}${path}`, {
+  const response = await fetchWithRetry(`${BASE}${path}`, {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -123,6 +125,7 @@ async function waitFor(description, probe, timeoutMs = 20_000) {
 const PARCEL = { originCity: 'İstanbul', destinationCity: 'Ankara', weightKg: 2, lengthCm: 30, widthCm: 20, heightCm: 15 };
 const party = (name, city, district) => ({ name, phone: '05551112233', city, district, addressLine: 'Örnek Mah. Deneme Sok. No: 1' });
 const card = (cardNumber) => ({ cardNumber, expiryMonth: 12, expiryYear: 2030, cvc: '123', cardHolder: 'AYSE YILMAZ' });
+// Ödeme sağlayıcısı simülatörünün test kartları: onay, bakiye yetersiz (reddedilir), yavaş yanıt (8 sn gecikmeyle onaylanır).
 const CARDS = { approve: '4111111111111111', insufficient: '4000000000000002', slow: '4000000000000119' };
 let idSeq = 0;
 const newKey = () => `smoke-${unique}-${++idSeq}`;

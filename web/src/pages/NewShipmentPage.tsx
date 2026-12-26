@@ -9,6 +9,7 @@ import { useAuth } from '../lib/auth';
 import { EMAIL_ERROR, isValidEmail } from '../lib/validate';
 import type { Party, Quote, Shipment } from '../lib/types';
 
+// Sihirbazın üç adımı: 0 paket ve ücret, 1 gönderici/alıcı bilgileri, 2 kontrol ve oluşturma.
 type Step = 0 | 1 | 2;
 const STEPS = ['Paket ve ücret', 'Gönderici ve alıcı', 'Kontrol et ve oluştur'];
 
@@ -17,10 +18,12 @@ type PartyErrors = Partial<Record<keyof PartyForm, string>>;
 
 const EMPTY_PARTY: PartyForm = { name: '', phone: '', email: '', district: '', addressLine: '' };
 
+// Boşluk, parantez ve tireyi atar; sunucuya yalnızca rakamlar (ve baştaki +) gider.
 function cleanPhone(value: string) {
   return value.replace(/[\s()-]/g, '');
 }
 
+// Sunucudaki doğrulamanın aynısı istemcide de yapılır ki kullanıcı hatayı form üzerinde hemen görsün.
 function validateParty(party: PartyForm): PartyErrors {
   const errors: PartyErrors = {};
   if (party.name.trim().length < 2) errors.name = 'Ad soyad en az 2 karakter olmalıdır.';
@@ -68,12 +71,14 @@ function PartyFields({ title, city, value, errors, onChange }: { title: string; 
 export function NewShipmentPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  // Ana sayfada hesaplanan teklif giriş ekranından geçerek buraya taşınabilir; süresi dolmamışsa doğrudan 2. adımdan başlanır.
   const carried = useLocation().state as { quote?: Quote; input?: QuoteInput } | null;
 
   const [step, setStep] = useState<Step>(carried?.quote && !carried.quote.expired ? 1 : 0);
   const [quote, setQuote] = useState<Quote | null>(carried?.quote ?? null);
   const [quoteInput, setQuoteInput] = useState<QuoteInput>(carried?.input ?? EMPTY_QUOTE_INPUT);
   const [quoteExpired, setQuoteExpired] = useState(false);
+  // Gönderici alanları oturumdaki kullanıcının bilgileriyle önceden doldurulur.
   const [sender, setSender] = useState<PartyForm>({ ...EMPTY_PARTY, name: user?.fullName ?? '', phone: user?.phone ?? '', email: user?.email ?? '' });
   const [recipient, setRecipient] = useState<PartyForm>(EMPTY_PARTY);
   const [senderErrors, setSenderErrors] = useState<PartyErrors>({});
@@ -87,11 +92,13 @@ export function NewShipmentPage() {
         recipient: toParty(recipient, quote!.destinationCity),
       }),
     onSuccess: (shipment) => navigate(`/gonderiler/${shipment.id}`, { replace: true }),
+    // Teklif süresi dolmuş ya da daha önce kullanılmışsa kullanıcıdan ücreti yeniden hesaplaması istenir.
     onError: (error) => {
       if (error instanceof ApiError && (error.code === 'QUOTE_EXPIRED' || error.code === 'QUOTE_ALREADY_USED')) setQuoteExpired(true);
     },
   });
 
+  // useCallback: geri sayım bileşeni bu işlevi bağımlılık olarak izlediği için her çizimde yeniden oluşturulmamalı.
   const onExpire = useCallback(() => setQuoteExpired(true), []);
 
   const recalculate = () => {

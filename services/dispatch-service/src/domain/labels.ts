@@ -1,4 +1,4 @@
-/** Kullanıcıya gösterilen sabit metinler ve kural sabitleri (rapor 3 ve 5.3). */
+/** Kullanıcıya gösterilen sabit metinler ve kural sabitleri (rapor 2.2 ve 3.3). */
 export const FAILURE_REASONS = ['RECIPIENT_ABSENT', 'ADDRESS_NOT_FOUND', 'REFUSED'] as const;
 export type FailureReason = (typeof FAILURE_REASONS)[number];
 

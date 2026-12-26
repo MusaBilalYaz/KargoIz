@@ -71,6 +71,8 @@ export class NotificationService {
     });
   }
 
+  // Bildirim servisi başka servisin veritabanına bakmaz. Kime e-posta/SMS gideceğini bilmek için
+  // kayıt ve gönderi olaylarındaki iletişim bilgisini kendi tablosuna kopyalar.
   private async learnContacts(manager: EntityManager, event: EventEnvelope): Promise<void> {
     const p = event.payload as Record<string, any>;
     if (event.eventType === EVENTS.UserRegistered && typeof p.userId === 'string' && typeof p.email === 'string') {
@@ -90,6 +92,7 @@ export class NotificationService {
     }
   }
 
+  // Aynı olayın taslağı daha önce yazıldıysa orIgnore ile atlanır; tekrar gelen olay çift bildirim üretmez.
   private async insertDraft(manager: EntityManager, eventId: string, draft: Draft): Promise<void> {
     await manager
       .createQueryBuilder()
@@ -126,6 +129,8 @@ export class NotificationService {
     return sent;
   }
 
+  // Satırlar kilitli okunur; skip_locked açıksa başka kopyanın tuttuğu satırlar beklenmeden atlanır.
+  // Kiralama süresi dolana kadar aynı bildirimi başka bir tur almaz.
   private claimDue(now: Date): Promise<Notification[]> {
     return this.dataSource.transaction(async (manager) => {
       const query = manager
@@ -147,6 +152,8 @@ export class NotificationService {
     });
   }
 
+  // Tek bildirimi gönderir. İletişim bilgisi henüz gelmediyse (olay sırası garanti değil) bu da
+  // bir hata sayılır ve geri çekilmeli aralıklarla yeniden denenir.
   private async deliverOne(notification: Notification, now: Date): Promise<boolean> {
     const repository = this.dataSource.getRepository(Notification);
     try {

@@ -55,7 +55,7 @@ export interface PaymentProvider {
   refund(chargeId: string, amountKurus: number, idempotencyKey: string): Promise<{ refundId: string }>;
 }
 
-/** Sahte ödeme sağlayıcısının HTTP istemcisi (rapor 7.3: dış sistem çağrısı). */
+/** Simüle ödeme sağlayıcısının HTTP istemcisi (rapor 5.3: dış sistem çağrısı). */
 @Injectable()
 export class HttpPaymentProvider implements PaymentProvider {
   constructor(@Inject(BILLING_CONFIG) private readonly config: BillingConfig) {}

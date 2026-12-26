@@ -19,6 +19,7 @@ const newParcel = (): Parcel =>
 
 const measured = { weightKg: 2, lengthCm: 30, widthCm: 20, heightCm: 10 };
 
+// Paket durum kuralları veritabanı olmadan, saf nesne olarak sınanır.
 describe('Parcel (koli kümesi)', () => {
   const ist = branch('BRANCH', 'İstanbul');
   const hub = branch('HUB', 'Eskişehir');

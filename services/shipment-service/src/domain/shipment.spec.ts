@@ -6,6 +6,7 @@ function shipmentIn(status: ShipmentStatus): Shipment {
   return Object.assign(new Shipment(), { status, statusHistory: [] });
 }
 
+// Durum geçiş tablosu: izin verilen yollar, yasak geçişler ve takip numarası kuralları.
 describe('gönderi durum makinesi', () => {
   it('12 durumun hepsi için geçiş tablosu tanımlıdır', () => {
     expect(SHIPMENT_STATUSES).toHaveLength(12);

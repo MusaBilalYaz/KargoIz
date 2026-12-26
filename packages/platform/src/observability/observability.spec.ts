@@ -31,6 +31,7 @@ const metricValue = async (name: string, labels: Record<string, string> = {}): P
   return entry?.value ?? 0;
 };
 
+// Dağıtık izleme: iz bilgisi Kafka başlığıyla taşınır, tüketici üreticinin izini sürdürür.
 describe('iz bağlamı', () => {
   it('etkin kesit yokken traceparent null, log alanları boştur', () => {
     expect(currentTraceparent()).toBeNull();

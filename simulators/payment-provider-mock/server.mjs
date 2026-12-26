@@ -1,4 +1,4 @@
-// Sahte ödeme sağlayıcısı (rapor 7.2). Gerçek bir sanal POS'un davranışını taklit eder:
+// Simüle ödeme sağlayıcısı (rapor 5.1). Gerçek bir sanal POS'un davranışını taklit eder:
 // test kartına göre onay, ret veya gecikmeli yanıt verir; tahsilatlar idempotency anahtarıyla tekildir.
 // Bağımlılığı yoktur, yalnızca Node.js standart kütüphanesini kullanır. Veriler bellekte tutulur.
 import { createHash, randomInt, randomUUID } from 'node:crypto';
@@ -169,7 +169,7 @@ async function handle(request, response) {
 if (process.env.PROVIDER_NO_LISTEN !== 'true') {
   createServer((request, response) => {
     handle(request, response).catch((error) => send(response, 500, { error: error.message }));
-  }).listen(PORT, () => console.log(JSON.stringify({ msg: `Sahte ödeme sağlayıcısı ${PORT} portunda` })));
+  }).listen(PORT, () => console.log(JSON.stringify({ msg: `Ödeme sağlayıcısı simülatörü ${PORT} portunda` })));
 }
 
 export { handle };

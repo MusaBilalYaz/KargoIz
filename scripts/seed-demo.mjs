@@ -32,8 +32,22 @@ export const DEMO_ACCOUNTS = [
   { email: 'kurye.izmir2@kargo.local', fullName: 'Cem Özkan', role: 'courier', branch: 'IZM-KSK' },
 ];
 
+/**
+ * Gateway giriş uçlarında IP başına dakikada 20 istek sınırı uygular (NFR-09 ile birlikte güvenlik önlemi).
+ * Betikler çok sayıda hesapla giriş yaptığı için 429 alındığında Retry-After süresi kadar bekleyip yeniden dener.
+ */
+export async function fetchWithRetry(url, init, attempts = 4) {
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetch(url, init);
+    if (response.status !== 429 || attempt >= attempts) return response;
+    const seconds = Math.min(Math.max(Number(response.headers.get('retry-after')) || 15, 1), 65);
+    console.log(`  (istek sınırı: ${seconds} sn bekleniyor)`);
+    await new Promise((resolve) => setTimeout(resolve, seconds * 1000 + 250));
+  }
+}
+
 async function request(base, method, path, { token, body } = {}) {
-  const response = await fetch(`${base}${path}`, {
+  const response = await fetchWithRetry(`${base}${path}`, {
     method,
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,

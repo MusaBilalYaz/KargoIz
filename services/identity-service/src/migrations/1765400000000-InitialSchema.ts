@@ -1,6 +1,8 @@
 import { OUTBOX_TABLE_SQL } from '@kargo/platform';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
+// İlk şema: kullanıcılar ve yenileme belirteçleri. Belirteçler aile kimliğiyle tutulur; eski bir belirteç
+// tekrar kullanılırsa tüm aile geçersiz kılınabilir.
 export class InitialSchema1765400000000 implements MigrationInterface {
   name = 'InitialSchema1765400000000';
 

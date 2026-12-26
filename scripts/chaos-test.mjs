@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Kaos testi ve dayanıklılık doğrulaması (rapor bölüm 4 ve 8):  node scripts/chaos-test.mjs
+// Kaos testi ve dayanıklılık doğrulaması (rapor 2.4 ve 6.3):  node scripts/chaos-test.mjs
 //
 // Çalışan sistemde servisleri bilerek durdurur ve gereksinimlerin tutup tutmadığını ölçer:
 //   NFR-14  Tüm konteynerler sağlıklı
@@ -23,6 +23,7 @@ const results = [];
 const stopped = new Set();
 
 // ------------------------------------------------------------------ Yardımcılar
+// Docker Compose komutlarını betikten çalıştırır; servis durdurma ve başlatma bu yardımcıyla yapılır.
 const compose = (args, input) =>
   execFileSync('docker', ['compose', ...args], { cwd: ROOT, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'], maxBuffer: 256 * 1024 * 1024 });
 
@@ -95,6 +96,7 @@ async function settledNotificationCount(admin, trackingNumber, minimum = 1) {
 }
 
 // ------------------------------------------------------------------ Adımlar
+// Test başlamadan önce Gateway'in ayakta ve hız sınırının yükseltilmiş olduğu doğrulanır; yoksa sonuçlar yanıltıcı olur.
 async function precheck() {
   console.log(`Gateway: ${BASE}\n`);
   await step('önkoşul', 'Gateway yanıt veriyor ve takip sorgusu hız sınırı yükseltilmiş', async () => {

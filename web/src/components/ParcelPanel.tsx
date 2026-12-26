@@ -6,15 +6,17 @@ import type { AcceptanceResult, AssignmentResult, Courier, Measurements, ParcelV
 import { ErrorNotice, Field, StatusBadge } from './ui';
 
 /** İşlem sonrası bildirimi sayfa düzeyinde gösterir; form kapansa bile mesaj kaybolmaz. */
-export const FlashContext = createContext<(message: string) => void>(() => undefined);
+export type FlashTone = 'ok' | 'warn';
+export const FlashContext = createContext<(message: string, tone?: FlashTone) => void>(() => undefined);
 
 /** Şube ekranlarında her işlemden sonra yenilenmesi gereken sorgular; isteğe bağlı olarak bildirim gösterir. */
 export function useRefreshParcels(message?: string) {
   const client = useQueryClient();
   const flash = useContext(FlashContext);
-  return async () => {
+  return async (override?: string) => {
     await Promise.all([client.invalidateQueries({ queryKey: ['parcel'] }), client.invalidateQueries({ queryKey: ['parcels'] })]);
-    if (message) flash(message);
+    const text = override ?? message;
+    if (text) flash(text);
   };
 }
 
@@ -41,7 +43,7 @@ const MeasurementRow = ({ label, value }: { label: string; value: Measurements |
 );
 
 /** Seçilen paketin bilgileri ve personelin bulunduğu şubede yapabileceği işlemler. */
-export function ParcelPanel({ parcel }: { parcel: ParcelView }) {
+export function ParcelPanel({ parcel, onClose }: { parcel: ParcelView; onClose?: () => void }) {
   return (
     <section className="panel stack" aria-label={`Paket ${parcel.trackingNumber}`}>
       <div className="track-head">
@@ -51,7 +53,14 @@ export function ParcelPanel({ parcel }: { parcel: ParcelView }) {
           </p>
           <p className="tracking-number mono">{formatTrackingNumber(parcel.trackingNumber)}</p>
         </div>
-        <StatusBadge status={parcel.status} label={parcel.statusLabel} />
+        <div className="button-row">
+          <StatusBadge status={parcel.status} label={parcel.statusLabel} />
+          {onClose ? (
+            <button className="btn btn--ghost btn--sm" type="button" onClick={onClose}>
+              Kapat
+            </button>
+          ) : null}
+        </div>
       </div>
       <p className="route">
         {parcel.originCity} › {parcel.destinationCity}
@@ -102,6 +111,7 @@ export function ParcelPanel({ parcel }: { parcel: ParcelView }) {
         {parcel.currentBranchName ? `Bulunduğu yer: ${parcel.currentBranchName}. ` : parcel.status === 'IN_TRANSIT' || parcel.status === 'RETURNING' ? 'Şu an yolda. ' : null}
         Ödenen tutar: {formatMoney(parcel.paidAmount)}.
         {parcel.deliveryAttempts > 0 ? ` Teslimat denemesi: ${parcel.deliveryAttempts}.` : null}
+        {parcel.assignment ? ` Kurye: ${parcel.assignment.courierName} (${parcel.assignment.taskStatus === 'OUT_FOR_DELIVERY' ? 'dağıtımda' : 'atandı, dağıtıma çıkmadı'}).` : null}
         {parcel.holdDeadline && parcel.status === 'DELIVERY_FAILED' ? ` Şubede bekleme süresi ${formatDateTime(parcel.holdDeadline)} tarihinde dolar; alınmazsa paket göndericiye iade edilir.` : null}
       </p>
 
@@ -123,14 +133,6 @@ function ParcelActions({ parcel }: { parcel: ParcelView }) {
       {actions.includes('HANDOVER') ? <HandoverForm parcel={parcel} /> : null}
     </div>
   );
-}
-
-function SuccessNotice({ message }: { message?: string }) {
-  return message ? (
-    <p className="notice notice--ok" role="status">
-      {message}
-    </p>
-  ) : null;
 }
 
 /** Kabul: tartım ve ölçüm girilir; ölçü beyandan yüksekse fark ücreti tahmini gösterilir (FR-16). */
@@ -179,7 +181,7 @@ function AcceptForm({ parcel }: { parcel: ParcelView }) {
         // Fiyat diliminde değişiklik yoksa tahsil edilecek bir tutar da yoktur
         ...(heavier ? { additionalChargeCollected: chargeDue ? collected : true } : {}),
       }),
-    onSuccess: refresh,
+    onSuccess: () => refresh(),
   });
 
   const set = (key: keyof typeof form) => (event: { target: { value: string } }) => {
@@ -241,11 +243,13 @@ function AcceptForm({ parcel }: { parcel: ParcelView }) {
   );
 }
 
+// Hangi düğmelerin görüneceğine sunucu karar verir (parcel.actions); arayüz durum kurallarını tekrar etmez.
 function MovementButtons({ parcel }: { parcel: ParcelView }) {
-  const refresh = useRefreshParcels('Hareket kaydedildi.');
+  const refresh = useRefreshParcels();
   const move = useMutation({
     mutationFn: (type: 'DEPART' | 'ARRIVE') => api.post<ParcelView>('/dispatch/movements', { trackingNumber: parcel.trackingNumber, type }),
-    onSuccess: refresh,
+    onSuccess: (_result, type) =>
+      refresh(type === 'ARRIVE' ? `${formatTrackingNumber(parcel.trackingNumber)} bu konuma alındı.` : `${formatTrackingNumber(parcel.trackingNumber)} transfere çıkış yaptı.`),
   });
   return (
     <div className="stack action-box">
@@ -270,18 +274,28 @@ function MovementButtons({ parcel }: { parcel: ParcelView }) {
 /** Seçilen paketleri şubedeki bir kuryeye atar (FR-19). */
 export function AssignBar({ trackingNumbers, onDone }: { trackingNumbers: string[]; onDone?: () => void }) {
   const refresh = useRefreshParcels();
+  const flash = useContext(FlashContext);
   const [courierId, setCourierId] = useState('');
   const couriers = useQuery({ queryKey: ['couriers'], queryFn: () => api.get<Courier[]>('/couriers') });
   const me = useQuery({ queryKey: ['dispatch', 'me'], queryFn: () => api.get<{ branch: { id: string } }>('/dispatch/me') });
   const mine = (couriers.data ?? []).filter((courier) => courier.active && courier.branchId === me.data?.branch.id);
   const assign = useMutation({
     mutationFn: () => api.post<AssignmentResult>('/dispatch/assignments', { courierId, trackingNumbers }),
-    onSuccess: async () => {
+    onSuccess: async (result) => {
+      const courierName = mine.find((courier) => courier.id === courierId)?.fullName ?? 'Kurye';
+      const parts: string[] = [];
+      if (result.assigned.length > 0) {
+        parts.push(`${result.assigned.length} paket ${courierName} kuryesine atandı. Kurye, dağıtıma çıkışı kendi ekranından başlatır; paketler listede kurye adıyla görünür.`);
+      }
+      if (result.skipped.length > 0) {
+        parts.push(`Atanamayan paketler: ${result.skipped.map((item) => `${formatTrackingNumber(item.trackingNumber)} (${item.message})`).join('; ')}.`);
+      }
+      flash(parts.join(' '), result.assigned.length > 0 ? 'ok' : 'warn');
       await refresh();
+      if (result.assigned.length > 0) setCourierId('');
       onDone?.();
     },
   });
-  const result = assign.data;
   return (
     <div className="stack action-box">
       <h3>Kuryeye ata</h3>
@@ -307,19 +321,6 @@ export function AssignBar({ trackingNumbers, onDone }: { trackingNumbers: string
         </div>
       )}
       <ErrorNotice error={assign.error} />
-      {result?.assigned.length ? <SuccessNotice message={`${result.assigned.length} paket kuryeye atandı. Kurye dağıtıma çıkışı kendi ekranından başlatır.`} /> : null}
-      {result?.skipped.length ? (
-        <div className="notice notice--warn">
-          Atanamayan paketler:
-          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-            {result.skipped.map((item) => (
-              <li key={item.trackingNumber}>
-                <span className="mono">{formatTrackingNumber(item.trackingNumber)}</span>: {item.message}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -331,7 +332,7 @@ function HandoverForm({ parcel }: { parcel: ParcelView }) {
   const returning = parcel.status === 'RETURNING';
   const handover = useMutation({
     mutationFn: () => api.post<ParcelView>('/dispatch/handovers', { trackingNumber: parcel.trackingNumber, idName: idName.trim() }),
-    onSuccess: refresh,
+    onSuccess: () => refresh(),
   });
   return (
     <form

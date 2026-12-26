@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { FormEvent, useEffect, useState } from 'react';
-import { AssignBar, FlashContext, ParcelPanel } from '../components/ParcelPanel';
+import { AssignBar, FlashContext, FlashTone, ParcelPanel } from '../components/ParcelPanel';
 import { ErrorNotice, Field, Spinner, StatusBadge } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { formatDate, formatTrackingNumber } from '../lib/format';
@@ -14,11 +14,11 @@ export function StaffPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const [formError, setFormError] = useState<string>();
   const [checked, setChecked] = useState<string[]>([]);
-  const [flash, setFlash] = useState<string>();
+  const [flash, setFlash] = useState<{ message: string; tone: FlashTone }>();
 
   useEffect(() => {
     if (!flash) return;
-    const timer = setTimeout(() => setFlash(undefined), 8000);
+    const timer = setTimeout(() => setFlash(undefined), 12_000);
     return () => clearTimeout(timer);
   }, [flash]);
 
@@ -55,9 +55,10 @@ export function StaffPage() {
   const assignable = (here.data ?? []).filter((item) => item.actions.includes('ASSIGN'));
   const toggle = (trackingNumber: string) => setChecked((current) => (current.includes(trackingNumber) ? current.filter((item) => item !== trackingNumber) : [...current, trackingNumber]));
   const checkedAssignable = checked.filter((trackingNumber) => assignable.some((item) => item.trackingNumber === trackingNumber));
+  const toggleAll = () => setChecked(checkedAssignable.length === assignable.length ? [] : assignable.map((item) => item.trackingNumber));
 
   return (
-    <FlashContext.Provider value={setFlash}>
+    <FlashContext.Provider value={(message, tone = 'ok') => setFlash({ message, tone })}>
       <div className="page-head">
         <div>
           <h1 style={{ fontSize: 'var(--step-5)' }}>{branch.type === 'HUB' ? 'Transfer merkezi' : 'Şube işlemleri'}</h1>
@@ -68,8 +69,8 @@ export function StaffPage() {
       </div>
 
       {flash ? (
-        <p className="notice notice--ok flash" role="status">
-          {flash}
+        <p className={`notice notice--${flash.tone} flash`} role="status">
+          {flash.message}
         </p>
       ) : null}
 
@@ -88,10 +89,16 @@ export function StaffPage() {
         ) : parcel.error ? (
           <ErrorNotice error={parcel.error} />
         ) : (
-          <ParcelPanel parcel={parcel.data} />
+          <ParcelPanel
+            parcel={parcel.data}
+            onClose={() => {
+              setSelected(null);
+              setInput('');
+            }}
+          />
         )
       ) : (
-        <p className="muted">Kabul, transfer veya teslim işlemi için takip numarasını girin ya da aşağıdaki listelerden bir paket seçin.</p>
+        <p className="muted">Kabul, transfer veya teslim işlemi için takip numarasını girin ya da aşağıdaki listelerden bir paket seçin. Kuryeye atamak için listeden birden fazla paketi işaretleyebilirsiniz.</p>
       )}
 
       <div className="two-col">
@@ -106,7 +113,7 @@ export function StaffPage() {
           ) : here.data.length === 0 ? (
             <p className="muted">Şu an bu konumda paket yok.</p>
           ) : (
-            <ParcelTable parcels={here.data} onOpen={open} checked={checked} onToggle={toggle} />
+            <ParcelTable parcels={here.data} onOpen={open} checked={checked} onToggle={toggle} onToggleAll={toggleAll} />
           )}
           {checkedAssignable.length > 0 ? <AssignBar trackingNumbers={checkedAssignable} onDone={() => setChecked([])} /> : null}
         </section>
@@ -135,12 +142,16 @@ function ParcelTable({
   onOpen,
   checked,
   onToggle,
+  onToggleAll,
 }: {
   parcels: ParcelView[];
   onOpen: (trackingNumber: string) => void;
   checked?: string[];
   onToggle?: (trackingNumber: string) => void;
+  onToggleAll?: () => void;
 }) {
+  const assignableCount = parcels.filter((item) => item.actions.includes('ASSIGN')).length;
+  const checkedCount = parcels.filter((item) => checked?.includes(item.trackingNumber)).length;
   return (
     <div className="table-scroll">
       <table className="compact-table compact-table--rows">
@@ -148,7 +159,11 @@ function ParcelTable({
           <tr>
             {onToggle ? (
               <th scope="col">
-                <span className="visually-hidden">Seç</span>
+                {assignableCount > 1 && onToggleAll ? (
+                  <input type="checkbox" aria-label="Kuryeye atanabilir tüm paketleri seç" checked={checkedCount === assignableCount} onChange={onToggleAll} />
+                ) : (
+                  <span className="visually-hidden">Seç</span>
+                )}
               </th>
             ) : null}
             <th scope="col">Paket</th>
@@ -177,6 +192,12 @@ function ParcelTable({
               </td>
               <td>
                 <StatusBadge status={item.status} label={item.statusLabel} />
+                {item.assignment ? (
+                  <div className="muted" style={{ fontSize: 'var(--step--1)', marginTop: 4 }}>
+                    Kurye: {item.assignment.courierName}
+                    {item.assignment.taskStatus === 'OUT_FOR_DELIVERY' ? ' (dağıtımda)' : ' (atandı)'}
+                  </div>
+                ) : null}
               </td>
               <td className="num">
                 <button className="btn btn--ghost btn--sm" type="button" onClick={() => onOpen(item.trackingNumber)}>

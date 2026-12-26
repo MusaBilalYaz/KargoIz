@@ -1,5 +1,5 @@
 /**
- * Ortak outbox ve inbox tablolarının şeması (rapor 6.5). Her servis bunları kendi ilk
+ * Ortak outbox ve inbox tablolarının şeması (rapor 4.5). Her servis bunları kendi ilk
  * migration'ında, kendi veritabanında oluşturur; tablolar servisler arasında paylaşılmaz.
  */
 export const OUTBOX_TABLE_SQL = `

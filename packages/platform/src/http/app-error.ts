@@ -33,7 +33,7 @@ export class AppError extends Error {
     return new AppError(404, code, message);
   }
 
-  /** Durum makinesine aykırı istekler ve çakışmalar (rapor 6.4). */
+  /** Durum makinesine aykırı istekler ve çakışmalar (rapor 4.4). */
   static conflict(code: string, message: string, details?: Record<string, unknown>): AppError {
     return new AppError(409, code, message, details);
   }

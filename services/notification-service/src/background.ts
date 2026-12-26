@@ -4,7 +4,7 @@ import type { Kafka, Producer } from 'kafkajs';
 import { NOTIFICATION_CONFIG, NotificationConfig } from './config';
 import { NotificationService } from './notifications/notification.service';
 
-/** Bildirim üreten olayları dinler (rapor 5.4); gönderim ayrı bir döngüde yapılır. */
+/** Bildirim üreten olayları dinler (rapor 3.4); gönderim ayrı bir döngüde yapılır. */
 const HANDLED_EVENTS = [
   EVENTS.UserRegistered,
   EVENTS.ShipmentCreated,

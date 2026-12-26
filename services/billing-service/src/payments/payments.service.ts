@@ -176,6 +176,8 @@ export class PaymentsService {
     return recovered;
   }
 
+  // 3D Secure sağlayıcısının hata kodlarını kullanıcıya gösterilecek HTTP yanıtına çevirir.
+  // Süre dolması ve kilitlenme 409, diğer doğrulama hataları 422 döner.
   private authenticationError(error: unknown): Error {
     if (error instanceof AuthenticationRejectedError) {
       const messages: Record<string, string> = {
@@ -272,6 +274,7 @@ export class PaymentsService {
     return payment;
   }
 
+  // Ödeme alınabilir mi: kapanmış durum, süre ve deneme hakkı sırayla denetlenir.
   private assertPayable(payment: Payment): void {
     const closed: Partial<Record<Payment['status'], [string, string]>> = {
       PAID: ['ALREADY_PAID', 'Bu gönderinin ödemesi zaten alındı'],

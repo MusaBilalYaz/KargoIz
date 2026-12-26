@@ -49,6 +49,7 @@ function context(handler: keyof TestController, authorization?: string) {
 
 const guard = new AuthGuard(new Reflector(), publicKey);
 
+// Erişim belirtecinin doğrulanması: yanlış anahtar, yanlış tür ve geçersiz rol reddedilir.
 describe('verifyAccessToken', () => {
   it('geçerli belirteçten kullanıcıyı çıkarır', () => {
     expect(verifyAccessToken(token({ sub: 'u1', role: 'courier' }), publicKey)).toEqual({
@@ -71,6 +72,7 @@ describe('verifyAccessToken', () => {
   });
 });
 
+// Koruyucu: herkese açık uçlar anonim geçer, korumalı uçlar kimlik ve rol ister.
 describe('AuthGuard', () => {
   it('herkese açık uç noktada belirteç istemez', () => {
     expect(guard.canActivate(context('open').ctx)).toBe(true);

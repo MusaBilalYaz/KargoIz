@@ -46,6 +46,14 @@ export function CourierPage() {
   if (me.error) return <ErrorNotice error={me.error} />;
   if (tasks.error) return <ErrorNotice error={tasks.error} />;
 
+  // Sunucudaki sıra, son rota hesabındaki sayıdır; biten paketler yüzünden 9, 10 gibi boşluklu kalabilir. Gösterimde
+  // açık paketler kendi aralarındaki sıraya göre 1'den başlayarak yeniden numaralanır.
+  const stopNumbers = new Map(
+    tasks.data
+      .filter((task) => task.routeSequence !== null)
+      .sort((a, b) => (a.routeSequence as number) - (b.routeSequence as number))
+      .map((task, index) => [task.id, index + 1] as const),
+  );
   const assigned = tasks.data.filter((task) => task.status === 'ASSIGNED');
   const active = tasks.data.filter((task) => task.status === 'OUT_FOR_DELIVERY');
   const load = tasks.data.reduce((sum, task) => sum + task.desi, 0);
@@ -90,7 +98,7 @@ export function CourierPage() {
             Dağıtımdaki paketler
           </h2>
           {active.map((task) => (
-            <TaskCard key={task.id} task={task} onFinished={onTaskFinished} />
+            <TaskCard key={task.id} task={task} stopNumber={stopNumbers.get(task.id) ?? null} onFinished={onTaskFinished} />
           ))}
         </section>
       ) : null}
@@ -101,7 +109,7 @@ export function CourierPage() {
             Dağıtıma çıkmayı bekleyenler
           </h2>
           {assigned.map((task) => (
-            <TaskCard key={task.id} task={task} onFinished={onTaskFinished} />
+            <TaskCard key={task.id} task={task} stopNumber={stopNumbers.get(task.id) ?? null} onFinished={onTaskFinished} />
           ))}
         </section>
       ) : null}
@@ -110,9 +118,11 @@ export function CourierPage() {
   );
 }
 
-function TaskCard({ task, onFinished }: { task: TaskView; onFinished: () => void }) {
+// Tek bir teslimat görevinin kartı: teslim ettim / teslim edilemedi formları burada açılır.
+function TaskCard({ task, stopNumber, onFinished }: { task: TaskView; stopNumber: number | null; onFinished: () => void }) {
   const client = useQueryClient();
   const [mode, setMode] = useState<'deliver' | 'fail' | null>(null);
+  // Teslim alan kişi varsayılan olarak alıcının adıdır; başka biri aldıysa kurye değiştirir.
   const [receivedBy, setReceivedBy] = useState(task.recipient.name);
   const [relationship, setRelationship] = useState<string>('SELF');
   const [reason, setReason] = useState<string>('RECIPIENT_ABSENT');
@@ -135,7 +145,7 @@ function TaskCard({ task, onFinished }: { task: TaskView; onFinished: () => void
       <div className="track-head">
         <div>
           <p className="mono">
-            {task.routeSequence ? <span className="seq-chip">{task.routeSequence}. durak</span> : null}
+            {stopNumber ? <span className="seq-chip">{stopNumber}. durak</span> : null}
             {formatTrackingNumber(task.trackingNumber)}
           </p>
           <p className="muted" style={{ fontSize: 'var(--step--1)' }}>

@@ -12,7 +12,7 @@ export interface IssuedRefreshToken {
 }
 
 /**
- * JWT üretimi (rapor 7.6). Belirteçler özel anahtarla RS256 algoritmasıyla imzalanır;
+ * JWT üretimi (rapor 5.5). Belirteçler özel anahtarla RS256 algoritmasıyla imzalanır;
  * Gateway ve diğer servisler yalnızca açık anahtarı bilir, belirteç üretemez.
  * typ alanı, yenileme belirtecinin erişim belirteci yerine kullanılmasını engeller.
  */

@@ -1,4 +1,4 @@
-/** Servislerin standart hata biçimi: { code, message, traceId, details } (rapor 6.4). */
+/** Servislerin standart hata biçimi: { code, message, traceId, details } (rapor 4.4). */
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -45,6 +45,8 @@ async function send(method: string, path: string, options: RequestOptions): Prom
   });
 }
 
+// Tüm API çağrıları buradan geçer. 401 gelirse yenileme belirteciyle bir kez daha denenir;
+// ağ hataları kullanıcıya anlaşılır tek bir hata olarak döner.
 export async function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
   let response: Response;
   try {

@@ -1255,6 +1255,10 @@ main {
 
 .flash {
   margin-bottom: 16px;
+  position: sticky;
+  top: 12px;
+  z-index: 30;
+  box-shadow: 0 6px 20px rgba(20, 30, 50, 0.14);
 }
 
 .track-box {

@@ -6,7 +6,7 @@ export type SocketState = 'connecting' | 'live' | 'reconnecting' | 'closed';
 
 export type SubscribeRequest = { link: string } | { shipmentId: string } | { scope: 'all' };
 
-/** Sunucudan gelen iletiler (rapor 7.3: WebSocket /api/live/ws). */
+/** Sunucudan gelen iletiler (rapor 4.4: WebSocket /api/live/ws). */
 export type LiveMessage =
   | { type: 'snapshot'; [key: string]: unknown }
   | ({ type: 'location'; courierId?: string } & LiveLocation)

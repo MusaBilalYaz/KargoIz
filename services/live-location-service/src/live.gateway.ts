@@ -86,6 +86,8 @@ export class LiveGateway implements OnApplicationBootstrap, OnApplicationShutdow
     socket.on('error', () => socket.terminate());
   }
 
+  // Üç abonelik yolu vardır: SMS bağlantısıyla alıcı, kendi gönderisini izleyen müşteri (JWT) ve
+  // tüm kuryeleri izleyen yönetici. Yetki her yolda burada denetlenir.
   private async subscribe(socket: WebSocket, raw: RawData): Promise<void> {
     let request: { type?: string; link?: string; accessToken?: string; shipmentId?: string; scope?: string };
     try {

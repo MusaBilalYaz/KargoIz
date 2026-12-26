@@ -28,6 +28,7 @@ const THEME_OPTIONS: { value: Theme; label: string; icon: ReactNode }[] = [
   },
 ];
 
+// Seçilen tema tarayıcıda saklanır; depolama kapalıysa yalnızca o oturumda geçerli olur.
 function ThemeSwitch() {
   const [theme, setTheme] = useState<Theme>(currentTheme);
   const choose = (next: Theme) => {
@@ -46,6 +47,7 @@ function ThemeSwitch() {
   );
 }
 
+// Sayfa iskeleti: üst menü rol bilgisine göre değişir; "içeriğe geç" bağlantısı klavye kullanıcıları içindir.
 export function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();

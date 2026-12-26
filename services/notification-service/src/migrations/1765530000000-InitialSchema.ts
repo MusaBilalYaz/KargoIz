@@ -1,6 +1,8 @@
 import { INBOX_TABLE_SQL } from '@kargo/platform';
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
+// İlk şema: iletişim bilgisi kopyaları ve bildirim kuyruğu. notifications_due_idx, gönderilecek
+// bildirimleri bulan sorguyu hızlandırır.
 export class InitialSchema1765530000000 implements MigrationInterface {
   name = 'InitialSchema1765530000000';
 

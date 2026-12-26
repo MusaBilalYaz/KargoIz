@@ -1,6 +1,6 @@
 import { EVENTS } from '@kargo/platform';
 
-/** Gönderinin 12 durumu (rapor 5.3). Durumun tek sahibi Gönderi servisidir. */
+/** Gönderinin 12 durumu (rapor 3.3). Durumun tek sahibi Gönderi servisidir. */
 export const SHIPMENT_STATUSES = [
   'PENDING_PAYMENT',
   'CREATED',

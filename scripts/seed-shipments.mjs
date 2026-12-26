@@ -6,10 +6,11 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEMO_PASSWORD, seedDemo } from './seed-demo.mjs';
+import { DEMO_PASSWORD, fetchWithRetry, seedDemo } from './seed-demo.mjs';
 
 const BASE = process.env.GATEWAY_URL ?? 'http://localhost:8000';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// .env dosyasından yönetici hesabını okumak için küçük bir ayrıştırıcı; dotenv bağımlılığı eklememek için elle yazıldı.
 const env = Object.fromEntries(
   readFileSync(join(root, '.env'), 'utf8')
     .split(/\r?\n/)
@@ -19,7 +20,7 @@ const env = Object.fromEntries(
 );
 
 async function call(method, path, { body, token, expect, headers = {} } = {}) {
-  const response = await fetch(`${BASE}${path}`, {
+  const response = await fetchWithRetry(`${BASE}${path}`, {
     method,
     headers: {
       ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -36,6 +37,7 @@ async function call(method, path, { body, token, expect, headers = {} } = {}) {
   return { status: response.status, data };
 }
 
+// Olaylar Kafka ile asenkron işlendiği için bir durumun oluşmasını yoklayarak bekler.
 async function waitFor(description, probe, timeoutMs = 20_000) {
   const started = Date.now();
   let last;
@@ -48,6 +50,7 @@ async function waitFor(description, probe, timeoutMs = 20_000) {
 }
 
 const PARCEL = { originCity: 'İstanbul', destinationCity: 'Ankara', weightKg: 2, lengthCm: 30, widthCm: 20, heightCm: 15 };
+// Şubede ölçülen değerler beyanla aynı seçildi; böylece fark ücreti çıkmaz.
 const MEASURED = { weightKg: 2, lengthCm: 30, widthCm: 20, heightCm: 15 };
 const party = (name, city, district, addressLine = 'Örnek Mah. Deneme Sok. No: 1') => ({ name, phone: '05551112233', city, district, addressLine });
 // Farklı ilçe ve sokaklar: rota ve harita demosunda duraklar aynı noktaya yığılmasın (koordinat ilçe ve adresten türetilir).
@@ -61,9 +64,11 @@ const RECIPIENTS = [
   ['Can Öztürk', 'Çankaya', 'Bahçelievler Mah. 7. Cad. No: 12'],
   ['Ayten Er', 'Sincan', 'Fatih Mah. Lale Sok. No: 9'],
 ];
+// Alıcı listesinde sırayla ilerlemek için sayaç.
 let n = 0;
 
 const customer = { email: 'musteri@kargo.local', password: DEMO_PASSWORD, fullName: 'Ayşe Yılmaz' };
+// Müşteri önceki çalıştırmada kaydolduysa 409 gelir; bu normaldir, betik tekrar çalıştırılabilir.
 const registered = await call('POST', '/api/auth/register', { body: customer });
 if (![201, 409].includes(registered.status)) throw new Error(`müşteri kaydı başarısız: ${registered.status}`);
 const buyer = (await call('POST', '/api/auth/login', { body: { email: customer.email, password: customer.password }, expect: 200 })).data.accessToken;
@@ -80,6 +85,7 @@ const courierId = (await call('GET', '/api/couriers', { token: staff.ankara, exp
 const dispatch = (method, path, token, body) => call(method, `/api/dispatch${path}`, { token, body, expect: 200 });
 const move = (token, trackingNumber, type) => dispatch('POST', '/movements', token, { trackingNumber, type });
 
+// Teklif alır, gönderiyi açar ve ödeme kaydının oluşmasını bekler (kayıt Kafka olayıyla gelir).
 async function openShipment() {
   const [name, district, addressLine] = RECIPIENTS[n++ % RECIPIENTS.length];
   const { data: quote } = await call('POST', '/api/quotes', { body: PARCEL, expect: 201 });
@@ -92,6 +98,8 @@ async function openShipment() {
   return shipment;
 }
 
+// Kartla ödemeyi tamamlar (3D Secure kodu simülasyonda yanıtta döner), sonra gönderinin "Oluşturuldu"ya
+// geçmesini ve paketin şubeye bildirilmesini bekler.
 async function paidShipment() {
   const shipment = await openShipment();
   const card = { cardNumber: '4111111111111111', expiryMonth: 12, expiryYear: 2030, cvc: '123', cardHolder: 'AYSE YILMAZ' };
@@ -113,6 +121,7 @@ async function paidShipment() {
 }
 
 const accept = (no) => dispatch('POST', '/acceptances', staff.istanbul, { trackingNumber: no, ...MEASURED });
+// Yardımcılar: kabul, transfer merkezine, varış şubesine. Her biri bir öncekini de yapar.
 const toHub = async (no) => { await accept(no); await move(staff.istanbul, no, 'DEPART'); await move(staff.hub, no, 'ARRIVE'); };
 const toAnkara = async (no) => { await toHub(no); await move(staff.hub, no, 'DEPART'); await move(staff.ankara, no, 'ARRIVE'); };
 const assign = async (no) => {

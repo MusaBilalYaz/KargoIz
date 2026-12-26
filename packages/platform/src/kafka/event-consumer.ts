@@ -24,7 +24,7 @@ export interface EventConsumerOptions {
   /** Servis adı: tüketici grubu ve hata kuyruğu adı bundan türetilir (ör. notification). */
   serviceName: string;
   topics: string[];
-  /** Başarısız işleyicinin yeniden denenmeden önceki bekleme süreleri (rapor 7.5: 3 deneme). */
+  /** Başarısız işleyicinin yeniden denenmeden önceki bekleme süreleri (rapor 5.3: 3 deneme). */
   retryDelaysMs?: number[];
   logger?: EventConsumerLogger;
 }

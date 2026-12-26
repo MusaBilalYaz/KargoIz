@@ -1,10 +1,10 @@
 /**
- * GELİŞTİRME ARACI: giriş ekranında tek tıkla demo hesaplarıyla oturum açar.
+ * DEMO ARACI: giriş ekranında tek tıkla demo hesaplarıyla oturum açar. Projeyi deneyecek kişiler
+ * her rolü ayrı ayrı kaydetmek zorunda kalmasın diye varsayılan olarak açıktır.
  *
- * Yalnızca derleme sırasında VITE_DEV_QUICK_LOGIN=true verildiğinde pakete girer (bkz. AuthPages.tsx);
- * değilse bu dosya, stili ve içindeki şifreler çıktıya hiç eklenmez. Nihai sürümde .env dosyasında
- * DEV_QUICK_LOGIN=false yapıp `docker compose up -d --build web` çalıştırmak yeterlidir. Dilerseniz bu
- * dosyayı, ../styles/dev.css dosyasını ve AuthPages.tsx içindeki "DevQuickLogin" satırlarını silebilirsiniz.
+ * Derleme sırasında VITE_DEV_QUICK_LOGIN=true verilmişse pakete girer (bkz. AuthPages.tsx);
+ * değilse bu dosya, stili ve içindeki şifreler çıktıya hiç eklenmez. Gerçek bir ortama kurulacaksa
+ * .env dosyasında DEV_QUICK_LOGIN=false yapıp `docker compose up -d --build web` çalıştırmak yeterlidir.
  */
 import '../styles/dev.css';
 
@@ -50,10 +50,10 @@ const GROUPS: { title: string; accounts: DevAccount[] }[] = [
 
 export default function DevQuickLogin({ disabled, onPick }: { disabled: boolean; onPick: (email: string, password: string) => void }) {
   return (
-    <aside className="devlogin" aria-label="Geliştirme için hızlı giriş">
+    <aside className="devlogin" aria-label="Demo için hızlı giriş">
       <header className="devlogin__head">
         <strong>Hızlı giriş</strong>
-        <span className="devlogin__tag">Yalnızca geliştirme</span>
+        <span className="devlogin__tag">Demo hesapları</span>
       </header>
       {GROUPS.map((group) => (
         <div className="devlogin__group" key={group.title}>
@@ -77,7 +77,7 @@ export default function DevQuickLogin({ disabled, onPick }: { disabled: boolean;
           </div>
         </div>
       ))}
-      <p className="devlogin__note muted">Müşteri hesabı için bir kez <code>node scripts/seed-shipments.mjs</code> çalıştırın.</p>
+      <p className="devlogin__note muted">Demo amaçlıdır. Müşteri hesabı için önce bir kez <code>node scripts/seed-shipments.mjs</code> çalıştırın.</p>
     </aside>
   );
 }

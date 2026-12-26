@@ -344,8 +344,20 @@ describe('Canlı Konum servisi (uçtan uca)', () => {
       await http().get(`/api/live/shipments/${shipmentId}`).set('Authorization', `Bearer ${customerToken}`).expect(410);
 
       const couriers = (await http().get('/api/live/couriers').set('Authorization', `Bearer ${adminToken}`).expect(200)).body;
-      const stops = couriers.find((c: { courierId: string }) => c.courierId === courierId).stops;
+      const stops = couriers.find((c: { courierId: string }) => c.courierId === courierId)?.stops ?? [];
       expect(stops.map((stop: { shipmentId: string }) => stop.shipmentId)).not.toContain(shipmentId);
+    });
+
+    it('durak kaydı silinmiş (süresi dolmuş) kurye listede hayalet olarak görünmez ve temizlenir', async () => {
+      const ghostId = randomUUID();
+      const ghostStop = { shipmentId: randomUUID(), trackingNumber: 'KT000000000999', destination: null, sequence: null };
+      await store.addActiveStop(ghostId, ghostStop);
+      expect(await store.listActiveCourierIds()).toContain(ghostId);
+      // Redis'te durak kaydı süre dolunca kaybolur, kurye kimliği aktif listede kalır: aynı durumu üretir
+      await store.removeActiveStopRecordOnly(ghostId, ghostStop.shipmentId);
+      const couriers = (await http().get('/api/live/couriers').set('Authorization', `Bearer ${adminToken}`).expect(200)).body;
+      expect(couriers.map((c: { courierId: string }) => c.courierId)).not.toContain(ghostId);
+      expect(await store.listActiveCourierIds()).not.toContain(ghostId);
     });
 
     it('kapanmış bağlantı tekrar gelen dağıtım olayıyla canlanmaz', async () => {

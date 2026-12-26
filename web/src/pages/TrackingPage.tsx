@@ -138,6 +138,7 @@ function OwnerActions({ trackingNumber }: { trackingNumber: string }) {
   );
 }
 
+// Sorgu sonucunu gösterir. Telefon ve ad zaten sunucuda maskelenmiş gelir, burada ek bir gizleme yapılmaz.
 function TrackingResult({ view, liveKey }: { view: TrackingView; liveKey?: string }) {
   return (
     <div className="detail">

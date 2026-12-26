@@ -58,6 +58,8 @@ function useStats<T>(key: string, path: string) {
   return useQuery({ queryKey: ['stats', key], queryFn: () => api.get<T>(path), refetchInterval: REFRESH_MS });
 }
 
+// Her bölüm kendi servisinin istatistik ucunu çağırır: gönderi, ödeme ve bildirim ayrı servislerde hesaplanır,
+// birleştirme tarayıcıda yapılır. Biri kapalıysa yalnızca o bölüm hata gösterir.
 function ShipmentSection() {
   const query = useStats<ShipmentStats>('shipments', '/admin/stats/shipments');
   if (query.isPending) return <Spinner />;
@@ -99,6 +101,7 @@ function ShipmentSection() {
   );
 }
 
+// Tutarlar sunucudan kuruş olarak gelir, ekranda liraya çevrilir.
 function PaymentSection() {
   const query = useStats<PaymentStats>('payments', '/admin/stats/payments');
   if (query.isPending) return <Spinner />;
@@ -141,6 +144,7 @@ function PaymentSection() {
   );
 }
 
+// Gönderim süresi, bildirimin kuyruğa yazılmasından gönderilmesine geçen süredir (paketin teslim süresi değildir).
 function NotificationSection() {
   const query = useStats<NotificationStats>('notifications', '/admin/stats/notifications');
   if (query.isPending) return <Spinner />;

@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
 
-/** Kullanıcının iletişim bilgisi; UserRegistered olayından kopyalanır (rapor 6.5). */
+/** Kullanıcının iletişim bilgisi; UserRegistered olayından kopyalanır (rapor 4.5). */
 @Entity({ name: 'contacts' })
 export class Contact {
   @PrimaryColumn({ name: 'user_id', type: 'uuid' })

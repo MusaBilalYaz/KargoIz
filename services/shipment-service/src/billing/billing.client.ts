@@ -27,7 +27,7 @@ export interface BillingClient {
 class RetryableError extends Error {}
 
 /**
- * Servisler arası iki senkron çağrıdan biri (rapor 7.3): gönderi oluşturulurken teklif doğrulanır.
+ * Servisler arası iki senkron çağrıdan biri (rapor 5.3): gönderi oluşturulurken teklif doğrulanır.
  * 2 sn zaman aşımı, 2 yeniden deneme ve devre kesici kullanılır (NFR-04). Fiyat ve Ödeme servisi
  * yanıt vermezse gönderi oluşturulmaz; çağıran 503 alır ve tekrar dener.
  */

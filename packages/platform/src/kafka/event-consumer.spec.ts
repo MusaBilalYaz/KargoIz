@@ -30,6 +30,7 @@ function setup() {
   return { consumer, dlq, fakeKafka };
 }
 
+// Kafka tüketicisi gerçek bir aracıya bağlanmadan, sahte tüketici ve üretici ile sınanır.
 describe('EventConsumer', () => {
   const event = createEvent('ShipmentCreated', 'shp-1', { trackingNumber: 'KT1' });
 
